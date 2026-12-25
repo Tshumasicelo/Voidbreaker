@@ -267,10 +267,10 @@ UMeshComponent* AVBWorldView::MakeEffect(EEffect Effect)
 	case EEffect::Bubble: Shape = EShape::Ball; Material = TEXT("M_Shield"); Colour = FLinearColor(0.12f, 0.62f, 0.9f); break;
 	case EEffect::HomingFlare: Colour = FLinearColor(1.f, 0.16f, 0.74f); break;
 	case EEffect::HealFlare: Colour = FLinearColor(0.09f, 1.f, 0.54f); break;
-	case EEffect::BeamOuter: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.02f, 0.06f); Strength = 7.f; break;
-	case EEffect::BeamCore: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.74f, 0.76f); Strength = 7.f; break;
-	case EEffect::SiegeOuter: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.34f, 0.05f); Strength = 6.f; break;
-	case EEffect::SiegeCore: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.88f, 0.62f); Strength = 7.f; break;
+	case EEffect::BeamOuter: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.02f, 0.06f); Strength = 3.f; break;
+	case EEffect::BeamCore: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.6f, 0.64f); Strength = 3.f; break;
+	case EEffect::SiegeOuter: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.34f, 0.05f); Strength = 3.5f; break;
+	case EEffect::SiegeCore: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(1.f, 0.88f, 0.62f); Strength = 4.f; break;
 	case EEffect::LaneRed: Shape = EShape::Sheet; Material = TEXT("M_Lane"); Colour = FLinearColor(1.f, 0.04f, 0.07f); break;
 	case EEffect::LaneAmber: Shape = EShape::Sheet; Material = TEXT("M_Lane"); Colour = FLinearColor(1.f, 0.35f, 0.03f); break;
 	case EEffect::LaneViolet: Shape = EShape::Sheet; Material = TEXT("M_Lane"); Colour = FLinearColor(0.33f, 0.14f, 1.f); break;
