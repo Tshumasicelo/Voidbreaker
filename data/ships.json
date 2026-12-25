@@ -1,0 +1,7 @@
+[
+  {"Name": "Vanguard", "DisplayName": "Vanguard", "Tier": 1, "ReferenceArt": "Hangar 01 Pure Apex", "Role": "Balanced starter", "Hull": 100, "Shield": 40, "Speed": 270, "Damage": 10, "FireRate": 5.0, "Missiles": 6, "Special": "Barrage", "Price": 0, "UnlockMission": 0},
+  {"Name": "Phantom", "DisplayName": "Phantom", "Tier": 2, "ReferenceArt": "Hangar 02 Stealth Striker", "Role": "Fast, wide auto-aim", "Hull": 90, "Shield": 55, "Speed": 340, "Damage": 11, "FireRate": 6.0, "Missiles": 6, "Special": "Cloak", "Price": 8000, "UnlockMission": 1},
+  {"Name": "Nova", "DisplayName": "Nova", "Tier": 3, "ReferenceArt": "Hangar 03 Heavy Assault", "Role": "Tough, energy weapons", "Hull": 140, "Shield": 90, "Speed": 285, "Damage": 20, "FireRate": 4.5, "Missiles": 10, "Special": "SiegeBeam", "Price": 20000, "UnlockMission": 2},
+  {"Name": "Eclipse", "DisplayName": "Eclipse", "Tier": 4, "ReferenceArt": "Hangar 04 Alien Hybrid", "Role": "Alien-derived all-rounder", "Hull": 130, "Shield": 120, "Speed": 350, "Damage": 20, "FireRate": 6.0, "Missiles": 10, "Special": "PhaseShift", "Price": 40000, "UnlockMission": 4},
+  {"Name": "Aetherion", "DisplayName": "Aetherion", "Tier": 5, "ReferenceArt": "Hangar 05 Voidbreaker Exotic", "Role": "Elite", "Hull": 170, "Shield": 160, "Speed": 370, "Damage": 26, "FireRate": 6.5, "Missiles": 12, "Special": "VoidStorm", "Price": 75000, "UnlockMission": 5}
+]

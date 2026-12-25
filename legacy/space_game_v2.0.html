@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>ASTRONOMER - Space Explorer (Upgraded)</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;display:flex;align-items:center;justify-content:center;height:100vh;font-family:Courier,monospace;overflow:hidden}
+  #gameContainer{position:relative;width:800px;height:600px;border:2px solid #00ff88;background:radial-gradient(ellipse at center, #001122 0%, #000511 50%, #000000 100%);overflow:hidden;box-shadow: inset 0 0 100px rgba(100,50,200,0.3), 0 0 50px rgba(0,255,136,0.2)}
+  canvas{display:block;width:100%;height:100%}
+  #ui{position:absolute;top:10px;left:10px;color:#00ff88;z-index:20}
+  #instructions{position:absolute;bottom:10px;left:10px;color:#00ff88;font-size:12px;z-index:20}
+  #gameOver{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#ff4444;font-size:20px;text-align:center;z-index:30;display:none}
+  .star{position:absolute;background:#fff;border-radius:50%;opacity:0.8}
+  /* simple touch button */
+  #shootBtn{position:absolute;right:12px;bottom:12px;width:72px;height:72px;border-radius:50%;background:rgba(0,255,136,0.12);border:2px solid rgba(0,255,136,0.3);z-index:25;display:flex;align-items:center;justify-content:center;color:#00ff88;font-weight:bold;font-size:14px;user-select:none;touch-action:none}
+</style>
+</head>
+<body>
+  <div id="gameContainer">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <div id="ui">
+      <div>Score: <span id="score">0</span></div>
+      <div>Health: <span id="health">100</span></div>
+      <div>Level/Wave: <span id="level">1</span></div>
+    </div>
+
+    <div id="instructions">WASD / Arrow Keys: Move | Tap: Move | Tap Shoot (or press Space) | R: Restart</div>
+
+    <div id="gameOver">
+      <h2>MISSION COMPLETE!</h2>
+      <p>Press R to restart</p>
+    </div>
+
+    <div id="shootBtn">SHOOT</div>
+
+    <!-- enhanced stars -->
+    <div class="star" style="top:15%; left:25%; width:2px; height:2px; animation:twinkle 3s infinite; box-shadow:0 0 6px #fff"></div>
+    <div class="star" style="top:35%; left:85%; width:1px; height:1px; animation:twinkle 2.2s infinite; box-shadow:0 0 4px #aaf"></div>
+    <div class="star" style="top:65%; left:15%; width:3px; height:3px; animation:twinkle 4.2s infinite; box-shadow:0 0 8px #faf"></div>
+    <div class="star" style="top:85%; left:75%; width:2px; height:2px; animation:twinkle 2.8s infinite; box-shadow:0 0 5px #fff"></div>
+    <div class="star" style="top:25%; left:55%; width:1px; height:1px; animation:twinkle 3.8s infinite; box-shadow:0 0 3px #aff"></div>
+    <div class="star" style="top:5%; left:70%; width:2px; height:2px; animation:twinkle 2.1s infinite; box-shadow:0 0 4px #fff"></div>
+    <div class="star" style="top:45%; left:5%; width:1px; height:1px; animation:twinkle 3.3s infinite; box-shadow:0 0 3px #ffa"></div>
+    <div class="star" style="top:75%; left:40%; width:2px; height:2px; animation:twinkle 2.7s infinite; box-shadow:0 0 5px #aff"></div>
+    <div class="star" style="top:55%; left:90%; width:1px; height:1px; animation:twinkle 3.9s infinite; box-shadow:0 0 3px #fff"></div>
+    <div class="star" style="top:95%; left:20%; width:2px; height:2px; animation:twinkle 2.4s infinite; box-shadow:0 0 6px #faf"></div>
+  </div>
+
+<script>
+/*
+ Upgraded Astronomer (single-file)
+ Features added:
+  - Sounds (shoot, explosion, enemy shoot, powerup)
+  - Waves with increasing difficulty
+  - Power-ups: spread shot (temporary) & health pickup
+  - Mobile: touch to move, virtual shoot button
+  - Device pixel ratio scaling for crisp canvas on mobile
+*/
+
+// ---- Tweakable constants ----
+const WAVE_ENEMIES_MULT = 4;     // enemies per wave = wave * this
+const POWERUP_CHANCE = 0.18;     // drop chance on enemy death
+const SPREAD_DURATION_FRAMES = 600; // frames for spread powerup (600 ≈ 10s @60fps)
+const POWERUP_FALL_SPEED = 1.6;
+
+// ---- Canvas setup & DPR scaling ----
+const canvas = document.getElementById('gameCanvas');
+const container = document.getElementById('gameContainer');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvasForDPR(){
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2); // cap to 2 for perf
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resizeCanvasForDPR);
+resizeCanvasForDPR();
+
+// ---- Audio (preload & safe play) ----
+function loadAudio(src){
+  try {
+    const a = new Audio(src);
+    a.preload = 'auto';
+    return a;
+  } catch (e) { return null; }
+}
+const audio = {
+  shoot: loadAudio('sounds/shoot.wav'),
+  explosion: loadAudio('sounds/explosion.wav'),
+  enemyShoot: loadAudio('sounds/enemy_shoot.wav'),
+  powerup: loadAudio('sounds/powerup.wav')
+};
+function safePlay(snd){
+  if(!snd) return;
+  try {
+    snd.currentTime = 0;
+    const p = snd.play();
+    if (p && p.catch) p.catch(()=>{}); // ignore autoplay restrictions gracefully
+  } catch(e){}
+}
+
+// ---- Game state ----
+let gameState = {
+  score:0, health:100, level:1, wave:1, enemies:[], bullets:[], powerups:[], particles:[], boss:null,
+  keys:{}, gameOver:false, bossDefeated:false, touchTarget:null, spaceEffects:[]
+};
+
+const player = { x:400, y:500, width:40, height:30, speed:4.5, shootCooldown:0, spreadTimer:0 };
+
+// Initialize cosmic effects
+function initSpaceEffects() {
+  gameState.spaceEffects = [];
+  
+  // Create nebula clouds
+  for(let i = 0; i < 8; i++) {
+    gameState.spaceEffects.push({
+      type: 'nebula',
+      x: Math.random() * (canvas.width/(window.devicePixelRatio||1)),
+      y: Math.random() * (canvas.height/(window.devicePixelRatio||1)),
+      size: 80 + Math.random() * 120,
+      color: {
+        r: Math.random() > 0.5 ? 150 + Math.random() * 105 : 50 + Math.random() * 100,
+        g: 20 + Math.random() * 80,
+        b: Math.random() > 0.3 ? 150 + Math.random() * 105 : 80 + Math.random() * 100,
+        a: 0.1 + Math.random() * 0.15
+      },
+      drift: { x: (Math.random() - 0.5) * 0.3, y: (Math.random() - 0.5) * 0.3 },
+      pulse: Math.random() * Math.PI * 2
+    });
+  }
+  
+  // Create cosmic dust particles
+  for(let i = 0; i < 25; i++) {
+    gameState.spaceEffects.push({
+      type: 'dust',
+      x: Math.random() * (canvas.width/(window.devicePixelRatio||1)),
+      y: Math.random() * (canvas.height/(window.devicePixelRatio||1)),
+      size: 1 + Math.random() * 3,
+      color: {
+        r: 180 + Math.random() * 75,
+        g: 120 + Math.random() * 135,
+        b: 200 + Math.random() * 55,
+        a: 0.3 + Math.random() * 0.4
+      },
+      velocity: { x: (Math.random() - 0.5) * 0.8, y: 0.2 + Math.random() * 0.6 },
+      twinkle: Math.random() * Math.PI * 2
+    });
+  }
+  
+  // Create distant galaxy spirals
+  for(let i = 0; i < 3; i++) {
+    gameState.spaceEffects.push({
+      type: 'galaxy',
+      x: Math.random() * (canvas.width/(window.devicePixelRatio||1)),
+      y: Math.random() * (canvas.height/(window.devicePixelRatio||1)),
+      size: 60 + Math.random() * 80,
+      color: {
+        r: 100 + Math.random() * 155,
+        g: 50 + Math.random() * 100,
+        b: 150 + Math.random() * 105,
+        a: 0.05 + Math.random() * 0.1
+      },
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.005
+    });
+  }
+}
+
+// ---- Input ----
+document.addEventListener('keydown', e=>{
+  gameState.keys[e.key.toLowerCase()] = true;
+  gameState.keys[e.code.toLowerCase()] = true;
+  if (e.code === 'Space' || e.key === ' '){ e.preventDefault(); spawnPlayerShot(); }
+  if (e.key.toLowerCase() === 'r' || e.code === 'KeyR') restartGame();
+});
+document.addEventListener('keyup', e=>{
+  gameState.keys[e.key.toLowerCase()] = false;
+  gameState.keys[e.code.toLowerCase()] = false;
+});
+
+// Mobile/touch: tap-to-move (sets a target); multi-touch handled simply
+canvas.addEventListener('touchstart', e=>{
+  e.preventDefault();
+  const t = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const x = (t.clientX - rect.left) * (canvas.width / rect.width) / (window.devicePixelRatio || 1);
+  const y = (t.clientY - rect.top) * (canvas.height / rect.height) / (window.devicePixelRatio || 1);
+  gameState.touchTarget = { x: x, y: y };
+  // if touch near bottom-right, also shoot
+}, {passive:false});
+canvas.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  const t = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const x = (t.clientX - rect.left) * (canvas.width / rect.width) / (window.devicePixelRatio || 1);
+  const y = (t.clientY - rect.top) * (canvas.height / rect.height) / (window.devicePixelRatio || 1);
+  gameState.touchTarget = { x, y };
+}, {passive:false});
+canvas.addEventListener('touchend', e=>{
+  e.preventDefault();
+  gameState.touchTarget = null;
+}, {passive:false});
+
+// Virtual shoot button
+const shootBtn = document.getElementById('shootBtn');
+let shootBtnDown = false;
+shootBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); shootBtnDown = true; spawnPlayerShot(); }, {passive:false});
+shootBtn.addEventListener('touchend', (e)=>{ e.preventDefault(); shootBtnDown = false; }, {passive:false});
+shootBtn.addEventListener('mousedown', ()=>{ shootBtnDown = true; spawnPlayerShot(); });
+shootBtn.addEventListener('mouseup', ()=>{ shootBtnDown = false; });
+
+// Mouse click to shoot & move
+canvas.addEventListener('click', e=>{
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width) / (window.devicePixelRatio || 1);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height) / (window.devicePixelRatio || 1);
+  // aim: if click in lower-right region, treat as shoot; otherwise move quickly to point
+  if (x > (canvas.width / (window.devicePixelRatio || 1)) * 0.7 && y > (canvas.height / (window.devicePixelRatio || 1)) * 0.6) {
+    spawnPlayerShot();
+  } else {
+    gameState.touchTarget = { x, y };
+    setTimeout(()=> gameState.touchTarget = null, 500); // short move
+  }
+});
+
+// ---- Entities creation ----
+function createEnemy(type=null){
+  const types = ['scout','fighter','heavy'];
+  const t = type || types[Math.floor(Math.random()*types.length)];
+  const e = {
+    x: Math.random() * ((canvas.width / (window.devicePixelRatio || 1)) - 60),
+    y: -40,
+    type: t,
+    health: t === 'heavy' ? 3 : (t === 'fighter' ? 2 : 1),
+    maxHealth: t === 'heavy' ? 3 : (t === 'fighter' ? 2 : 1),
+    speed: t === 'heavy' ? 0.9 : (t === 'fighter' ? 1.8 : 2.3),
+    width: t === 'heavy' ? 50 : (t === 'fighter' ? 35 : 30),
+    height: t === 'heavy' ? 40 : (t === 'fighter' ? 30 : 25),
+    shootCooldown: Math.random()*120 + 30,
+    color: t === 'heavy' ? '#ff4444' : (t === 'fighter' ? '#ff8844' : '#ffaa44')
+  };
+  gameState.enemies.push(e);
+}
+
+function spawnWave(){
+  const count = gameState.wave * WAVE_ENEMIES_MULT;
+  for (let i=0;i<count;i++){
+    // small delay via staggered spawns can be added but simple push is fine
+    createEnemy();
+  }
+  gameState.wave++;
+}
+
+// power-up spawn
+function maybeSpawnPowerup(x,y){
+  if (Math.random() < POWERUP_CHANCE) {
+    const type = Math.random() < 0.5 ? 'spread' : 'health';
+    gameState.powerups.push({ x: x, y: y, width:18, height:18, type, vy: POWERUP_FALL_SPEED });
+  }
+}
+
+// ---- Shooting ----
+function spawnPlayerShot(){
+  if (player.shootCooldown > 0 || gameState.gameOver) return;
+  // spread logic: if player has spreadTimer > 0, shoot 3 bullets angled
+  if (player.spreadTimer > 0) {
+    const centerX = player.x + player.width/2;
+    const y = player.y;
+    // center
+    gameState.bullets.push({ x: centerX - 2, y: y, width:4, height:10, vx:0, vy:-8, color:'#00ff88', enemy:false });
+    // left
+    gameState.bullets.push({ x: centerX - 2, y: y, width:4, height:10, vx:-1.6, vy:-7.2, color:'#00ff88', enemy:false });
+    // right
+    gameState.bullets.push({ x: centerX - 2, y: y, width:4, height:10, vx:1.6, vy:-7.2, color:'#00ff88', enemy:false });
+  } else {
+    gameState.bullets.push({ x: player.x + player.width/2 - 2, y: player.y, width:4, height:10, vx:0, vy:-8, color:'#00ff88', enemy:false});
+  }
+  player.shootCooldown = 12; // lower for faster fire
+  safePlay(audio.shoot);
+}
+
+// enemy shoots
+function spawnEnemyShot(enemy){
+  gameState.bullets.push({
+    x: enemy.x + enemy.width/2 - 2,
+    y: enemy.y + enemy.height,
+    width:4, height:8,
+    vx: 0,
+    vy: 3.2,
+    color: enemy.color,
+    enemy:true
+  });
+  safePlay(audio.enemyShoot);
+}
+
+// ---- Utility collision ----
+function rectsOverlap(a,b){
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+// ---- Particle explosion ----
+function createExplosion(x,y,color='#ff8844',count=10){
+  for (let i=0;i<count;i++){
+    gameState.particles.push({
+      x,y,
+      vx:(Math.random()-0.5)*4,
+      vy:(Math.random()-0.5)*4,
+      life:30 + Math.random()*20,
+      maxLife:30 + Math.random()*20,
+      color
+    });
+  }
+  safePlay(audio.explosion);
+}
+
+// ---- Update loop ----
+function update(){
+  if (gameState.gameOver) return;
+
+  // Update space effects
+  updateSpaceEffects();
+
+  // Movement: keyboard or touchTarget
+  if (gameState.keys['a'] || gameState.keys['arrowleft'] || gameState.keys['keya']) player.x = Math.max(0, player.x - player.speed);
+  if (gameState.keys['d'] || gameState.keys['arrowright'] || gameState.keys['keyd']) player.x = Math.min((canvas.width/(window.devicePixelRatio||1)) - player.width, player.x + player.speed);
+  if (gameState.keys['w'] || gameState.keys['arrowup'] || gameState.keys['keyw']) player.y = Math.max(0, player.y - player.speed);
+  if (gameState.keys['s'] || gameState.keys['arrowdown'] || gameState.keys['keys']) player.y = Math.min((canvas.height/(window.devicePixelRatio||1)) - player.height, player.y + player.speed);
+
+  // move toward touch target smoothly
+  if (gameState.touchTarget) {
+    const tx = gameState.touchTarget.x, ty = gameState.touchTarget.y;
+    const dx = tx - (player.x + player.width/2);
+    const dy = ty - (player.y + player.height/2);
+    player.x += Math.sign(dx) * Math.min(Math.abs(dx)*0.12, player.speed * 1.6);
+    player.y += Math.sign(dy) * Math.min(Math.abs(dy)*0.12, player.speed * 1.6);
+    // keep in bounds
+    player.x = Math.max(0, Math.min(player.x, (canvas.width/(window.devicePixelRatio||1)) - player.width));
+    player.y = Math.max(0, Math.min(player.y, (canvas.height/(window.devicePixelRatio||1)) - player.height));
+  }
+
+  // auto-shoot if virtual button held
+  if (shootBtnDown) spawnPlayerShot();
+
+  if (player.shootCooldown > 0) player.shootCooldown--;
+
+  if (player.spreadTimer > 0) player.spreadTimer--;
+
+  // update bullets (backwards iteration for safe splicing)
+  for (let i = gameState.bullets.length - 1; i >= 0; i--){
+    const b = gameState.bullets[i];
+    b.x += b.vx || 0;
+    b.y += b.vy || 0;
+    if (b.y < -50 || b.y > (canvas.height/(window.devicePixelRatio||1)) + 50 || b.x < -50 || b.x > (canvas.width/(window.devicePixelRatio||1)) + 50) {
+      gameState.bullets.splice(i,1);
+    }
+  }
+
+  // spawn enemies if none left (wave system)
+  if (gameState.enemies.length === 0 && !gameState.boss) {
+    spawnWave();
+  }
+
+  // boss spawn logic (optional) - simplified: if score big, spawn a boss (not used heavily)
+  if (!gameState.boss && gameState.score > gameState.level * 1500){
+    gameState.boss = { x: (canvas.width/(window.devicePixelRatio||1))/2 - 60, y:40, width:120, height:80, health: 20, maxHealth:20, speed:1.2, shootCooldown:80, moveDirection:1 };
+  }
+
+  // enemies update
+  for (let ei = gameState.enemies.length - 1; ei >= 0; ei--){
+    const enemy = gameState.enemies[ei];
+    enemy.y += enemy.speed;
+    // shooting
+    if (enemy.shootCooldown <= 0) {
+      if (Math.random() < 0.35) spawnEnemyShot(enemy);
+      enemy.shootCooldown = 60 + Math.random()*80;
+    } else enemy.shootCooldown--;
+
+    // off-screen removal
+    if (enemy.y > (canvas.height/(window.devicePixelRatio||1)) + 80) {
+      gameState.enemies.splice(ei,1);
+    }
+  }
+
+  // boss update
+  if (gameState.boss) {
+    const b = gameState.boss;
+    b.x += b.moveDirection * b.speed;
+    if (b.x <= 0 || b.x >= (canvas.width/(window.devicePixelRatio||1)) - b.width) { b.moveDirection *= -1; b.x = Math.max(0, Math.min(b.x, (canvas.width/(window.devicePixelRatio||1)) - b.width)); }
+    if (b.shootCooldown <= 0){
+      for (let i=-1;i<=1;i++){
+        gameState.bullets.push({ x: b.x + b.width/2 + i*30 - 3, y: b.y + b.height, width:6, height:12, vx: i*0.6, vy: 3.4, color:'#ff4444', enemy:true });
+      }
+      b.shootCooldown = 60;
+      safePlay(audio.enemyShoot);
+    } else b.shootCooldown--;
+  }
+
+  // update powerups (falling)
+  for (let i = gameState.powerups.length - 1; i >= 0; i--){
+    const p = gameState.powerups[i];
+    p.y += p.vy;
+    if (p.y > (canvas.height/(window.devicePixelRatio||1)) + 40) gameState.powerups.splice(i,1);
+  }
+
+  // particles
+  for (let i = gameState.particles.length - 1; i >= 0; i--){
+    const p = gameState.particles[i];
+    p.x += p.vx; p.y += p.vy; p.life--;
+    if (p.life <= 0) gameState.particles.splice(i,1);
+  }
+
+  // COLLISIONS
+  // 1) player bullets vs enemies & boss
+  for (let bi = gameState.bullets.length - 1; bi >= 0; bi--){
+    const b = gameState.bullets[bi];
+    if (b.enemy) continue;
+    // enemies
+    for (let ei = gameState.enemies.length - 1; ei >= 0; ei--){
+      const enemy = gameState.enemies[ei];
+      if (rectsOverlap(b, enemy)){
+        enemy.health--;
+        gameState.bullets.splice(bi,1);
+        createExplosion(b.x, b.y, '#ffcc66', 6);
+        if (enemy.health <= 0){
+          gameState.score += enemy.maxHealth * 50;
+          maybeSpawnPowerup(enemy.x + enemy.width/2, enemy.y + enemy.height/2);
+          createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, '#ff4444', 16);
+          gameState.enemies.splice(ei,1);
+        }
+        break;
+      }
+    }
+    // boss
+    if (gameState.boss && rectsOverlap(b, gameState.boss)){
+      gameState.boss.health--;
+      gameState.bullets.splice(bi,1);
+      createExplosion(b.x, b.y, '#ffff00', 8);
+      if (gameState.boss.health <= 0) {
+        createExplosion(gameState.boss.x + gameState.boss.width/2, gameState.boss.y + gameState.boss.height/2, '#00ff88', 30);
+        gameState.score += 1500;
+        gameState.boss = null;
+      }
+    }
+  }
+
+  // 2) enemy bullets -> player
+  for (let bi = gameState.bullets.length - 1; bi >= 0; bi--){
+    const b = gameState.bullets[bi];
+    if (!b.enemy) continue;
+    if (rectsOverlap(b, player)){
+      gameState.health -= 8;
+      gameState.bullets.splice(bi,1);
+      createExplosion(b.x, b.y, '#ff4444', 6);
+      if (gameState.health <= 0) {
+        gameState.gameOver = true;
+        document.getElementById('gameOver').style.display = 'block';
+      }
+    }
+  }
+
+  // 3) player vs enemies direct collision
+  for (let ei = gameState.enemies.length - 1; ei >= 0; ei--){
+    if (rectsOverlap(player, gameState.enemies[ei])){
+      gameState.health -= 18;
+      createExplosion(gameState.enemies[ei].x + gameState.enemies[ei].width/2, gameState.enemies[ei].y + gameState.enemies[ei].height/2, '#ff4444', 12);
+      gameState.enemies.splice(ei,1);
+      if (gameState.health <= 0) { gameState.gameOver = true; document.getElementById('gameOver').style.display = 'block'; }
+    }
+  }
+
+  // 4) player picks up powerups
+  for (let pi = gameState.powerups.length - 1; pi >= 0; pi--){
+    const p = gameState.powerups[pi];
+    if (rectsOverlap(player, p)){
+      if (p.type === 'spread') {
+        player.spreadTimer = SPREAD_DURATION_FRAMES;
+      } else if (p.type === 'health') {
+        gameState.health = Math.min(999, gameState.health + 25);
+      }
+      safePlay(audio.powerup);
+      gameState.powerups.splice(pi,1);
+    }
+  }
+
+  // clamp health
+  gameState.health = Math.max(0, Math.min(9999, gameState.health));
+}
+
+// Update space lighting effects
+function updateSpaceEffects() {
+  const GWIDTH = (canvas.width/(window.devicePixelRatio||1));
+  const GHEIGHT = (canvas.height/(window.devicePixelRatio||1));
+  
+  for(let effect of gameState.spaceEffects) {
+    if(effect.type === 'nebula') {
+      // Drift movement
+      effect.x += effect.drift.x;
+      effect.y += effect.drift.y;
+      
+      // Wrap around screen
+      if(effect.x < -effect.size) effect.x = GWIDTH + effect.size;
+      if(effect.x > GWIDTH + effect.size) effect.x = -effect.size;
+      if(effect.y < -effect.size) effect.y = GHEIGHT + effect.size;
+      if(effect.y > GHEIGHT + effect.size) effect.y = -effect.size;
+      
+      // Pulsing effect
+      effect.pulse += 0.02;
+      effect.color.a = (0.1 + Math.sin(effect.pulse) * 0.05) + Math.random() * 0.02;
+      
+    } else if(effect.type === 'dust') {
+      // Floating movement
+      effect.x += effect.velocity.x;
+      effect.y += effect.velocity.y;
+      
+      // Wrap around
+      if(effect.x < 0) effect.x = GWIDTH;
+      if(effect.x > GWIDTH) effect.x = 0;
+      if(effect.y > GHEIGHT + 10) {
+        effect.y = -10;
+        effect.x = Math.random() * GWIDTH;
+      }
+      
+      // Twinkling
+      effect.twinkle += 0.1;
+      effect.color.a = 0.4 + Math.sin(effect.twinkle) * 0.3;
+      
+    } else if(effect.type === 'galaxy') {
+      // Slow rotation
+      effect.rotation += effect.rotSpeed;
+      
+      // Subtle color shifts
+      effect.color.r += (Math.random() - 0.5) * 2;
+      effect.color.g += (Math.random() - 0.5) * 1.5;
+      effect.color.b += (Math.random() - 0.5) * 2;
+      
+      effect.color.r = Math.max(50, Math.min(255, effect.color.r));
+      effect.color.g = Math.max(30, Math.min(150, effect.color.g));
+      effect.color.b = Math.max(100, Math.min(255, effect.color.b));
+    }
+  }
+}
+
+// ---- Render ----
+function render(){
+  const GWIDTH = (canvas.width/(window.devicePixelRatio||1));
+  const GHEIGHT = (canvas.height/(window.devicePixelRatio||1));
+  ctx.clearRect(0,0, GWIDTH, GHEIGHT);
+
+  // Render space effects first (background layer)
+  renderSpaceEffects();
+
+  // Enhanced player ship - large detailed design like the main ship
+  drawPlayerShip(player.x + player.width/2, player.y + player.height/2);
+
+  // Enhanced enemies - small colorful ships
+  for (const enemy of gameState.enemies) {
+    drawEnemyShip(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.type, enemy.health, enemy.maxHealth);
+    
+    // Health bars for multi-hit enemies
+    if (enemy.maxHealth > 1) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#333';
+      ctx.fillRect(enemy.x, enemy.y - 8, enemy.width, 4);
+      ctx.fillStyle = '#ff4444';
+      ctx.fillRect(enemy.x, enemy.y - 8, (enemy.health/enemy.maxHealth)*enemy.width, 4);
+    }
+  }
+
+  // Enhanced boss with dramatic design
+  if (gameState.boss) {
+    const b = gameState.boss;
+    drawBossShip(b.x + b.width/2, b.y + b.height/2);
+    
+    // Boss health bar
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(b.x, b.y - 12, b.width, 8);
+    ctx.fillStyle = '#ff4444';
+    ctx.fillRect(b.x, b.y - 12, (b.health/b.maxHealth)*b.width, 8);
+    
+    // Boss label with glow
+    ctx.shadowColor = '#ffff00';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#ffff00';
+    ctx.font = 'bold 12px Courier New';
+    ctx.fillText('ALIEN MOTHERSHIP', b.x, b.y - 16);
+  }
+
+  // Enhanced bullets with glow trails
+  for (const bullet of gameState.bullets) {
+    ctx.shadowColor = bullet.color;
+    ctx.shadowBlur = bullet.enemy ? 8 : 12;
+    ctx.fillStyle = bullet.color;
+    ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+    
+    // Add bright core to bullets
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(bullet.x + 1, bullet.y + 1, bullet.width - 2, bullet.height - 2);
+  }
+
+  // Enhanced powerups with pulsing glow
+  for (const p of gameState.powerups) {
+    const pulse = Math.sin(Date.now() * 0.01) * 0.5 + 0.5;
+    ctx.shadowColor = p.type === 'spread' ? '#66ffdd' : '#88ff66';
+    ctx.shadowBlur = 15 + pulse * 10;
+    ctx.fillStyle = p.type === 'spread' ? '#66ffdd' : '#88ff66';
+    ctx.fillRect(p.x - p.width/2, p.y - p.height/2, p.width, p.height);
+    
+    // Powerup icons with glow
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px Courier New';
+    ctx.fillText(p.type === 'spread' ? 'S' : '+', p.x - 6, p.y + 4);
+  }
+
+  // Enhanced particles with varied glow
+  for (const part of gameState.particles) {
+    ctx.globalAlpha = Math.max(0.1, part.life / part.maxLife);
+    ctx.shadowColor = part.color;
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = part.color;
+    ctx.fillRect(part.x, part.y, 4, 4);
+    ctx.globalAlpha = 1;
+  }
+
+  // Reset shadow effects
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = 'transparent';
+
+  // UI update
+  document.getElementById('score').textContent = gameState.score;
+  document.getElementById('health').textContent = Math.max(0, gameState.health);
+  document.getElementById('level').textContent = gameState.wave;
+}
+
+// Player ship design - large detailed ship
+function drawPlayerShip(centerX, centerY) {
+  ctx.save();
+  
+  // Main body glow
+  ctx.shadowColor = '#00ffcc';
+  ctx.shadowBlur = 20;
+  
+  // Main hull - diamond/arrow shape
+  ctx.fillStyle = '#00ffcc';
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY - 15); // top point
+  ctx.lineTo(centerX - 12, centerY + 5); // left
+  ctx.lineTo(centerX - 8, centerY + 10); // left bottom
+  ctx.lineTo(centerX + 8, centerY + 10); // right bottom  
+  ctx.lineTo(centerX + 12, centerY + 5); // right
+  ctx.closePath();
+  ctx.fill();
+  
+  // Central core
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = '#88ffdd';
+  ctx.fillRect(centerX - 4, centerY - 5, 8, 10);
+  
+  // Wing details
+  ctx.shadowColor = '#0088ff';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#0088ff';
+  // Left wing
+  ctx.fillRect(centerX - 20, centerY + 2, 12, 6);
+  ctx.fillRect(centerX - 18, centerY - 2, 8, 4);
+  // Right wing  
+  ctx.fillRect(centerX + 8, centerY + 2, 12, 6);
+  ctx.fillRect(centerX + 10, centerY - 2, 8, 4);
+  
+  // Engine glow
+  ctx.shadowColor = '#00aaff';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = '#00aaff';
+  ctx.fillRect(centerX - 6, centerY + 10, 4, 8);
+  ctx.fillRect(centerX + 2, centerY + 10, 4, 8);
+  
+  // Cockpit detail
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(centerX - 2, centerY - 8, 4, 6);
+  
+  ctx.restore();
+}
+
+// Render cosmic space effects
+function renderSpaceEffects() {
+  ctx.save();
+  
+  for(let effect of gameState.spaceEffects) {
+    if(effect.type === 'nebula') {
+      // Create nebula clouds with radial gradients
+      const gradient = ctx.createRadialGradient(
+        effect.x, effect.y, 0,
+        effect.x, effect.y, effect.size
+      );
+      
+      gradient.addColorStop(0, `rgba(${Math.floor(effect.color.r)}, ${Math.floor(effect.color.g)}, ${Math.floor(effect.color.b)}, ${effect.color.a})`);
+      gradient.addColorStop(0.6, `rgba(${Math.floor(effect.color.r * 0.8)}, ${Math.floor(effect.color.g * 0.9)}, ${Math.floor(effect.color.b * 0.7)}, ${effect.color.a * 0.5})`);
+      gradient.addColorStop(1, 'rgba(0,0,0,0)');
+      
+      ctx.fillStyle = gradient;
+      ctx.fillRect(
+        effect.x - effect.size,
+        effect.y - effect.size,
+        effect.size * 2,
+        effect.size * 2
+      );
+      
+    } else if(effect.type === 'dust') {
+      // Cosmic dust particles with glow
+      ctx.shadowColor = `rgba(${Math.floor(effect.color.r)}, ${Math.floor(effect.color.g)}, ${Math.floor(effect.color.b)}, ${effect.color.a})`;
+      ctx.shadowBlur = effect.size * 2;
+      ctx.fillStyle = `rgba(${Math.floor(effect.color.r)}, ${Math.floor(effect.color.g)}, ${Math.floor(effect.color.b)}, ${effect.color.a})`;
+      ctx.fillRect(effect.x, effect.y, effect.size, effect.size);
+      
+    } else if(effect.type === 'galaxy') {
+      // Distant galaxy spiral effect
+      ctx.save();
+      ctx.translate(effect.x, effect.y);
+      ctx.rotate(effect.rotation);
+      
+      const galaxyGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, effect.size);
+      galaxyGradient.addColorStop(0, `rgba(${Math.floor(effect.color.r)}, ${Math.floor(effect.color.g)}, ${Math.floor(effect.color.b)}, ${effect.color.a * 1.5})`);
+      galaxyGradient.addColorStop(0.3, `rgba(${Math.floor(effect.color.r * 0.7)}, ${Math.floor(effect.color.g * 1.2)}, ${Math.floor(effect.color.b * 0.9)}, ${effect.color.a})`);
+      galaxyGradient.addColorStop(1, 'rgba(0,0,0,0)');
+      
+      ctx.fillStyle = galaxyGradient;
+      
+      // Draw spiral arms
+      for(let i = 0; i < 3; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 / 3) * i);
+        ctx.scale(1, 0.3);
+        ctx.fillRect(-effect.size, -effect.size/4, effect.size * 2, effect.size/2);
+        ctx.restore();
+      }
+      
+      ctx.restore();
+    }
+  }
+  
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = 'transparent';
+  ctx.restore();
+}
+
+// Enemy ship designs - small colorful ships
+function drawEnemyShip(centerX, centerY, type, health, maxHealth) {
+  ctx.save();
+  
+  let mainColor, accentColor, size;
+  
+  if (type === 'heavy') {
+    mainColor = '#ff2244';
+    accentColor = '#ff6688';
+    size = 1.2;
+  } else if (type === 'fighter') {
+    mainColor = '#ff6600';
+    accentColor = '#ff9944';
+    size = 1.0;
+  } else {
+    mainColor = '#ffaa00';
+    accentColor = '#ffcc44';
+    size = 0.8;
+  }
+  
+  // Main body glow
+  ctx.shadowColor = mainColor;
+  ctx.shadowBlur = 12 * size;
+  
+  // Main body - small triangular ship
+  ctx.fillStyle = mainColor;
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY + 8 * size); // bottom point
+  ctx.lineTo(centerX - 8 * size, centerY - 4 * size); // left
+  ctx.lineTo(centerX + 8 * size, centerY - 4 * size); // right
+  ctx.closePath();
+  ctx.fill();
+  
+  // Wings
+  ctx.shadowBlur = 8 * size;
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(centerX - 10 * size, centerY - 2 * size, 6 * size, 3 * size);
+  ctx.fillRect(centerX + 4 * size, centerY - 2 * size, 6 * size, 3 * size);
+  
+  // Central core
+  ctx.shadowBlur = 6 * size;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(centerX - 2 * size, centerY - 1 * size, 4 * size, 4 * size);
+  
+  // Engine details
+  ctx.shadowColor = '#ff4444';
+  ctx.shadowBlur = 4 * size;
+  ctx.fillStyle = '#ff6666';
+  ctx.fillRect(centerX - 1 * size, centerY + 6 * size, 2 * size, 3 * size);
+  
+  ctx.restore();
+}
+
+// Boss ship design - massive detailed ship
+function drawBossShip(centerX, centerY) {
+  ctx.save();
+  
+  // Main body with intense glow
+  ctx.shadowColor = '#ff0000';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#ff2222';
+  
+  // Main hull - large intimidating shape
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY - 25); // top
+  ctx.lineTo(centerX - 40, centerY); // left
+  ctx.lineTo(centerX - 35, centerY + 20); // left bottom
+  ctx.lineTo(centerX + 35, centerY + 20); // right bottom
+  ctx.lineTo(centerX + 40, centerY); // right
+  ctx.closePath();
+  ctx.fill();
+  
+  // Command sections
+  ctx.shadowColor = '#ffff00';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = '#ffff44';
+  ctx.fillRect(centerX - 25, centerY - 10, 15, 15);
+  ctx.fillRect(centerX + 10, centerY - 10, 15, 15);
+  
+  // Central command core
+  ctx.shadowColor = '#ff00ff';
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = '#ff44ff';
+  ctx.fillRect(centerX - 8, centerY - 5, 16, 12);
+  
+  // Weapon arrays
+  ctx.shadowColor = '#00ffff';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#44ffff';
+  for(let i = -2; i <= 2; i++) {
+    ctx.fillRect(centerX + i * 15, centerY + 15, 6, 8);
+  }
+  
+  // Additional details
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(centerX - 3, centerY - 15, 6, 8);
+  
+  ctx.restore();
+}
+
+// ---- Restart ----
+function restartGame(){
+  gameState = { score:0, health:100, level:1, wave:1, enemies:[], bullets:[], powerups:[], particles:[], boss:null, keys:{}, gameOver:false, touchTarget:null, spaceEffects:[] };
+  player.x = 400; player.y = 500; player.shootCooldown = 0; player.spreadTimer = 0;
+  document.getElementById('gameOver').style.display = 'none';
+  initSpaceEffects();
+}
+
+// ---- Game loop ----
+function gameLoop(){
+  update();
+  render();
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+
+// ---- Start wave soon (tiny initial delay so UI shows) ----
+setTimeout(()=> {
+  spawnWave();
+  initSpaceEffects();
+}, 600);
+
+// ---- star animation CSS injected ----
+const style = document.createElement('style');
+style.textContent = `
+@keyframes twinkle{
+  0%,100%{opacity:0.4;transform:scale(1)}
+  50%{opacity:1;transform:scale(1.8)}
+}
+@keyframes pulse{
+  0%,100%{opacity:0.6;transform:scale(1)}
+  50%{opacity:1;transform:scale(1.2)}
+}
+.star{
+  animation-timing-function: ease-in-out;
+}
+#gameContainer{
+  position:relative;
+  box-shadow: inset 0 0 50px rgba(0,255,136,0.3);
+}
+#ui{
+  text-shadow: 0 0 10px #00ff88;
+}
+#instructions{
+  text-shadow: 0 0 8px #00ff88;
+}
+#shootBtn{
+  text-shadow: 0 0 6px #00ff88;
+  transition: all 0.2s ease;
+}
+#shootBtn:active{
+  background: rgba(0,255,136,0.25);
+  transform: scale(0.95);
+}
+`;
+document.head.appendChild(style);
+
+// ---- Performance tips logged for dev ----
+console.log('Astro-upgrade: sounds loaded (place files in /sounds), waves enabled, powerups active. Tweak constants at top.');
+
+// ---- Utility: purposely check for enemy death outside collision loops (in case) ----
+setInterval(()=> {
+  // spawn ambient staggered enemies if too few for the wave progress (keeps action)
+  if (gameState.enemies.length < Math.max(1, (gameState.wave - 1) * 1.2) && !gameState.boss) {
+    if (Math.random() < 0.35) createEnemy();
+  }
+  // spawn powerups more rarely if score high
+}, 1200);
+
+</script>
+</body>
+</html>
