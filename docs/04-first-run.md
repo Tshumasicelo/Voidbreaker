@@ -15,8 +15,6 @@ The hangar and Mission 1 are written but **has not been compiled in Unreal yet**
 3. Wait for `Void Breaker: textures and materials are ready` in the Output Log (Window > Output Log). The first time, the editor imports the textures and builds the materials, then compiles their shaders.
 4. Press **Play**. The game opens in the hangar. There is no level to open.
 
-For Captain Aspect's and Mrs. Michelle's pictures, see `Content/Art/People/README.txt`.
-
 If the build fails, Unreal only shows a short message. To see the errors, right-click `Voidbreaker.uproject`, choose **Generate Visual Studio project files**, open the `.sln` file and build from there.
 
 **Faster:** open Claude Code in the project folder on the PC. It can run the build, read the errors and fix them directly.

@@ -2,7 +2,7 @@
 
 Sources: the original game (`legacy/space_game_v2.0.html`, titled "ASTRONOMER - Space Explorer") and four reference images. The game was read in full and run in a browser. Items marked **measured** were confirmed by running it.
 
-The reference images are not in this repository, because it is public.
+The full reference images are not in this repository. The two portraits and the bridge scene, cropped from image 1, are in `Content/Art/People`, added with the owner's approval.
 
 ## 1. How the original game plays
 
