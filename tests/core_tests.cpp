@@ -1,0 +1,369 @@
+// Tests for the game rules in Source/Voidbreaker/Core. Run with tests/run.sh.
+#include "bot.h"
+
+#include "../Source/Voidbreaker/Core/VBCamera.h"
+#include "../Source/Voidbreaker/Core/VBJson.h"
+#include "../Source/Voidbreaker/Core/VBMeshes.h"
+
+#include <cstdio>
+#include <fstream>
+#include <functional>
+#include <set>
+#include <sstream>
+
+static int Failures = 0;
+
+#define EXPECT(Condition) \
+	do { if (!(Condition)) { ++Failures; std::printf("  FAILED %s:%d  %s\n", __FILE__, __LINE__, #Condition); } } while (0)
+
+static std::string DataDir;
+static vb::GameData Data;
+
+static bool ReadFile(const std::string& Name, std::string& Out)
+{
+	std::ifstream File(DataDir + "/" + Name, std::ios::binary);
+	std::stringstream Buffer;
+	Buffer << File.rdbuf();
+	Out = Buffer.str();
+	return File.good();
+}
+
+static vb::Mission NewMission(uint32_t Seed = 7)
+{
+	vb::Mission M;
+	std::string Error;
+	EXPECT(M.Start(Data, 1, "Vanguard", true, Seed, Error));
+	return M;
+}
+
+struct Run
+{
+	vb::EStage End = vb::EStage::Intro;
+	float Seconds = 0, BossSeconds = 0;
+	float Hull = 0;
+	size_t MaxBullets = 0;
+	int BossesSeen = 0;
+	vb::Payout Payout;
+	int Kills = 0, Spawned = 0, Score = 0;
+};
+
+static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&)>& Each = nullptr)
+{
+	vb::Mission M = NewMission(Seed);
+	Run R;
+	bool BossWasActive = false;
+	for (int i = 0; i < 60 * 60 * 15 && !M.Finished(); ++i)
+	{
+		if (M.InDialogue())
+		{
+			M.NextLine();
+			continue;
+		}
+		M.Advance(vb::StepSeconds, Player.Think(M));
+		R.Seconds += vb::StepSeconds;
+		R.BossSeconds += M.GetBoss().Active ? vb::StepSeconds : 0.f;
+		R.BossesSeen += M.GetBoss().Active && !BossWasActive;
+		BossWasActive = M.GetBoss().Active;
+		R.MaxBullets = std::max(R.MaxBullets, M.GetBullets().size());
+		if (Each)
+		{
+			Each(M);
+		}
+		M.ClearEvents();
+	}
+	R.End = M.GetStage();
+	R.Hull = M.GetPlayer().Hull;
+	R.Payout = M.GetPayout();
+	R.Kills = M.GetKills();
+	R.Spawned = M.GetSpawned();
+	R.Score = M.GetScore();
+	return R;
+}
+
+static void SkipToCombat(vb::Mission& M)
+{
+	while (M.InDialogue())
+	{
+		M.NextLine();
+	}
+}
+
+static void TestJson()
+{
+	vb::Json J;
+	std::string Error;
+	EXPECT(vb::Json::Parse("{\"a\": [1, -2.5, \"x\\\"y\"], \"b\": null, \"c\": true}", J, Error));
+	EXPECT(J["a"].Size() == 3 && J["a"].At(1).Num() == -2.5f && J["a"].At(2).Str() == "x\"y");
+	EXPECT(J["b"].IsNull() && J["missing"]["deeper"].IsNull() && J["a"].At(99).IsNull());
+	for (const char* Bad : { "", "{", "[1,", "[1 2]", "{\"a\" 1}", "\"open", "[1] x", "{a:1}", "nul" })
+	{
+		EXPECT(!vb::Json::Parse(Bad, J, Error));
+	}
+	EXPECT(!vb::Json::Parse(std::string(5000, '['), J, Error)); // Must not overflow the stack.
+}
+
+static void TestData()
+{
+	EXPECT(Data.Ships.size() == 5 && Data.Enemies.size() == 8 && Data.Bosses.size() == 11 && Data.Missions.size() == 6);
+	EXPECT(Data.Dialogue.size() == 100 && Data.Scene(1, "Intro").size() == 3);
+	vb::GameData Broken;
+	std::string Error;
+	EXPECT(!Broken.Load([](const std::string& Name, std::string& Out) { return Name != "combat.json" && ReadFile(Name, Out); }, Error));
+	EXPECT(Error.find("combat.json") != std::string::npos);
+	EXPECT(!Broken.Load([](const std::string& Name, std::string& Out)
+	{
+		ReadFile(Name, Out);
+		const size_t At = Out.find("\"PlayerRadius\"");
+		if (At != std::string::npos) { Out.replace(At, 14, "\"PlayerRadiux\""); }
+		return true;
+	}, Error));
+	EXPECT(Error.find("PlayerRadius") != std::string::npos);
+}
+
+static void TestUnbuiltMissionsRefuse()
+{
+	for (int Number = 2; Number <= 6; ++Number)
+	{
+		vb::Mission M;
+		std::string Error;
+		EXPECT(!M.Start(Data, Number, "Vanguard", true, 1, Error) && !Error.empty());
+	}
+}
+
+static void TestDialogueFlow()
+{
+	vb::Mission M = NewMission();
+	EXPECT(M.InDialogue() && M.CurrentLine() && M.CurrentLine()->Speaker == "MICHELLE");
+	M.Advance(1.f, {});
+	EXPECT(M.GetEnemies().empty()); // Nothing moves while the player reads.
+	M.NextLine();
+	EXPECT(M.CurrentLine()->Speaker == "CAPTAIN ASPECT");
+	M.SkipDialogue();
+	EXPECT(M.GetStage() == vb::EStage::Waves && !M.CurrentLine());
+}
+
+static void TestOneWaveAtATime()
+{
+	vb::Mission M = NewMission();
+	SkipToCombat(M);
+	for (int i = 0; i < 180; ++i)
+	{
+		M.Advance(vb::StepSeconds, {});
+	}
+	EXPECT(M.GetWave() == 1 && M.GetEnemies().size() == 4); // The original spawned two waves here.
+	EXPECT(M.CombatLine() != nullptr);
+}
+
+static void TestSpeedAndFireRate()
+{
+	vb::Mission M = NewMission();
+	SkipToCombat(M);
+	vb::Input Right;
+	Right.Move = { 1, 0 };
+	for (int i = 0; i < 60; ++i) { M.Advance(vb::StepSeconds, Right); }
+	EXPECT(std::fabs(M.GetPlayer().Velocity.X - 270.f) < 1.f); // Original speed: 4.5 px x 60.
+	vb::Input Diagonal;
+	Diagonal.Move = { -1, 1 };
+	for (int i = 0; i < 60; ++i) { M.Advance(vb::StepSeconds, Diagonal); }
+	const vb::Vec2 V = M.GetPlayer().Velocity;
+	EXPECT(std::sqrt(V.X * V.X + V.Y * V.Y) < 271.f);
+
+	vb::Mission F = NewMission();
+	SkipToCombat(F);
+	vb::Input Fire;
+	Fire.Fire = true;
+	int Shots = 0;
+	for (int i = 0; i < 600; ++i)
+	{
+		F.Advance(vb::StepSeconds, Fire);
+		for (const vb::Event& E : F.GetEvents()) { Shots += E.Type == vb::EEvent::PlayerShot; }
+		F.ClearEvents();
+	}
+	EXPECT(Shots >= 50 && Shots <= 51); // 5 per second for 10 s.
+}
+
+static void TestSameAtAnyRefreshRate()
+{
+	const auto Distance = [](int Rate)
+	{
+		vb::Mission M = NewMission();
+		SkipToCombat(M);
+		vb::Input In;
+		In.Move = { 1, 0.5f };
+		In.Fire = true;
+		for (int i = 0; i < Rate * 2; ++i) { M.Advance(1.f / static_cast<float>(Rate), In); }
+		return M.GetPlayer().Pos;
+	};
+	const vb::Vec2 At60 = Distance(60);
+	for (int Rate : { 30, 90, 120, 144 })
+	{
+		const vb::Vec2 Pos = Distance(Rate);
+		EXPECT(std::fabs(Pos.X - At60.X) < 5.f && std::fabs(Pos.Y - At60.Y) < 5.f); // Within one step.
+	}
+	vb::Mission M = NewMission();
+	SkipToCombat(M);
+	vb::Input In;
+	In.Move = { 1, 0 };
+	M.Advance(30.f, In); // A long stall must not fast-forward the game.
+	EXPECT(M.GetPlayer().Pos.X < 40.f);
+}
+
+static void TestDefeatAndRestart()
+{
+	Bot Still;
+	Still.Dodges = false;
+	Still.UsesAbilities = false;
+	bool AnyDefeat = false;
+	for (uint32_t Seed = 1; Seed <= 40 && !AnyDefeat; ++Seed)
+	{
+		const Run R = Play(Seed, Still);
+		if (R.End != vb::EStage::Defeat) { continue; }
+		AnyDefeat = true;
+		EXPECT(R.Hull == 0.f && R.Payout.ClearBonus == 0 && R.Payout.PerformanceBonus == 0);
+		EXPECT(R.Payout.Total == R.Payout.KillPoints && R.Payout.Total > 0);
+	}
+	EXPECT(AnyDefeat);
+	vb::Mission M = NewMission(3);
+	Bot B;
+	for (int i = 0; i < 3000; ++i) { if (M.InDialogue()) { M.NextLine(); } else { M.Advance(vb::StepSeconds, B.Think(M)); } }
+	std::string Error;
+	EXPECT(M.Start(Data, 1, "Vanguard", true, 3, Error)); // Restart leaves nothing behind.
+	EXPECT(M.GetWave() == 0 && M.GetScore() == 0 && M.GetEnemies().empty() && M.GetBullets().empty() && M.GetPlayer().Hull == 100.f);
+}
+
+static void TestInvariantsAndReplay()
+{
+	const auto Each = [](vb::Mission& M)
+	{
+		const vb::Player& P = M.GetPlayer();
+		EXPECT(P.Hull >= 0 && P.Hull <= P.MaxHull && P.Shield >= 0 && P.Shield <= P.MaxShield); // The original let health pass 100.
+		EXPECT(std::fabs(P.Pos.X) <= 616.f && std::fabs(P.Pos.Y) <= 336.f);
+		EXPECT(M.GetMultiplier() >= 1 && M.GetMultiplier() <= 5 && P.Missiles >= 0 && P.Missiles <= P.MaxMissiles);
+		std::set<int> Ids;
+		for (const vb::Enemy& E : M.GetEnemies()) { EXPECT(E.Health > 0 && Ids.insert(E.Id).second); }
+		for (const vb::Bullet& B : M.GetBullets()) { EXPECT(std::isfinite(B.Pos.X) && Ids.insert(B.Id).second); }
+	};
+	const Run A = Play(11, Bot(), Each), B = Play(11, Bot());
+	EXPECT(A.Score == B.Score && A.Seconds == B.Seconds && A.Hull == B.Hull); // Same seed, same game.
+	EXPECT(A.MaxBullets < 300);
+}
+
+static void TestBalance()
+{
+	int Wins = 0;
+	const int Games = 200;
+	float Seconds = 0, BossSeconds = 0, Hull = 0, Points = 0, KillShare = 0;
+	size_t MaxBullets = 0;
+	for (uint32_t Seed = 1; Seed <= static_cast<uint32_t>(Games); ++Seed)
+	{
+		const Run R = Play(Seed, Bot());
+		EXPECT(R.End == vb::EStage::Victory || R.End == vb::EStage::Defeat); // Never gets stuck.
+		EXPECT(R.BossesSeen <= 1); // The original kept bringing the boss back.
+		MaxBullets = std::max(MaxBullets, R.MaxBullets);
+		if (R.End == vb::EStage::Victory)
+		{
+			++Wins;
+			Seconds += R.Seconds;
+			BossSeconds += R.BossSeconds;
+			Hull += R.Hull;
+			Points += static_cast<float>(R.Payout.Total);
+			KillShare += static_cast<float>(R.Kills) / static_cast<float>(R.Spawned);
+			EXPECT(R.Payout.ClearBonus == 2000);
+		}
+	}
+	Bot Still;
+	Still.Dodges = false;
+	Still.UsesAbilities = false;
+	int StillWins = 0;
+	for (uint32_t Seed = 1; Seed <= static_cast<uint32_t>(Games); ++Seed) { StillWins += Play(Seed, Still).End == vb::EStage::Victory; }
+
+	const float N = static_cast<float>(std::max(1, Wins));
+	std::printf("  Mission 1, Vanguard, %d bot games: %d won. Averages for wins: %.0f s, boss %.0f s, hull left %.0f, %.0f%% destroyed, %.0f points. Most bullets at once: %zu\n",
+		Games, Wins, static_cast<double>(Seconds / N), static_cast<double>(BossSeconds / N), static_cast<double>(Hull / N),
+		static_cast<double>(100 * KillShare / N), static_cast<double>(Points / N), MaxBullets);
+	std::printf("  Without dodging or abilities: %d of %d won\n", StillWins, Games);
+	EXPECT(Wins >= Games * 8 / 10);  // The first mission teaches, so a careful player should usually win.
+	EXPECT(StillWins <= Games / 2);  // But dodging has to matter.
+	EXPECT(BossSeconds / N >= 35.f && BossSeconds / N <= 120.f);
+}
+
+static void TestCameraShowsWholeField()
+{
+	for (const float Aspect : { 4.f / 3.f, 16.f / 9.f, 19.5f / 9.f, 21.f / 9.f })
+	{
+		const vb::CameraView V = vb::FitCamera(640, 360, Aspect, 20, 1600);
+		const float Pitch = V.PitchDown * 3.14159265f / 180.f, TanX = std::tan(V.FieldOfView * 3.14159265f / 360.f);
+		float Widest = 0;
+		for (const float X : { -640.f, 640.f })
+		{
+			for (const float Y : { -360.f, 360.f })
+			{
+				// Camera at (-Back, Height) looking forward and down, in the plane of Y and height.
+				const float F = Y + V.Back, D = V.Height;
+				const float Depth = F * std::cos(Pitch) + D * std::sin(Pitch);
+				const float Up = F * std::sin(Pitch) - D * std::cos(Pitch);
+				const float SX = std::fabs(X) / Depth / TanX, SY = std::fabs(Up) / Depth / TanX * Aspect;
+				EXPECT(SX <= 1.001f && SY <= 1.001f);
+				Widest = std::max(Widest, std::max(SX, SY));
+			}
+		}
+		EXPECT(Widest > 0.99f); // And no more than it has to.
+	}
+}
+
+static void TestModels()
+{
+	for (int i = 0; i < static_cast<int>(vb::EModel::Count); ++i)
+	{
+		const vb::Mesh Model = vb::BuildModel(static_cast<vb::EModel>(i));
+		EXPECT(!Model.empty());
+		size_t Triangles = 0;
+		for (const vb::MeshSection& Section : Model)
+		{
+			EXPECT(!Section.Positions.empty() && Section.Positions.size() % 3 == 0 && Section.Positions.size() == Section.Normals.size());
+			Triangles += Section.Positions.size() / 3;
+			for (size_t t = 0; t < Section.Positions.size(); t += 3)
+			{
+				// Same winding as Unreal's own box mesh: the cross product points into the model.
+				const vb::Vec3 A = Section.Positions[t], B = Section.Positions[t + 1], C = Section.Positions[t + 2], N = Section.Normals[t];
+				const vb::Vec3 U{ B.X - A.X, B.Y - A.Y, B.Z - A.Z }, V{ C.X - A.X, C.Y - A.Y, C.Z - A.Z };
+				EXPECT((U.Y * V.Z - U.Z * V.Y) * N.X + (U.Z * V.X - U.X * V.Z) * N.Y + (U.X * V.Y - U.Y * V.X) * N.Z < 0);
+			}
+		}
+		EXPECT(Triangles < 8000);
+	}
+}
+
+int main(int Count, char** Arguments)
+{
+	DataDir = Count > 1 ? Arguments[1] : "Content/Data";
+	std::string Error;
+	if (!Data.Load(ReadFile, Error))
+	{
+		std::printf("Cannot load data: %s\n", Error.c_str());
+		return 1;
+	}
+	const struct { const char* Name; void (*Test)(); } Tests[] = {
+		{ "JSON reader", TestJson },
+		{ "Game data", TestData },
+		{ "Unbuilt missions refuse to start", TestUnbuiltMissionsRefuse },
+		{ "Dialogue flow", TestDialogueFlow },
+		{ "One wave at a time", TestOneWaveAtATime },
+		{ "Movement speed and fire rate", TestSpeedAndFireRate },
+		{ "Same at any refresh rate", TestSameAtAnyRefreshRate },
+		{ "Defeat and restart", TestDefeatAndRestart },
+		{ "Limits and repeatability", TestInvariantsAndReplay },
+		{ "Camera shows the whole field", TestCameraShowsWholeField },
+		{ "Models", TestModels },
+		{ "Balance", TestBalance },
+	};
+	for (const auto& T : Tests)
+	{
+		const int Before = Failures;
+		std::printf("%s\n", T.Name);
+		T.Test();
+		std::printf("  %s\n", Failures == Before ? "ok" : "FAILED");
+	}
+	std::printf("\n%s\n", Failures ? "TESTS FAILED" : "All tests passed");
+	return Failures ? 1 : 0;
+}

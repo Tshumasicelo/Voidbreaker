@@ -1,6 +1,6 @@
 # Phase 2: Game design
 
-All numbers live in `data/`. This page explains the choices. Run `python3 tools/check_design.py` after changing any value.
+All numbers live in `Content/Data/`. This page explains the choices. Run `python3 tools/check_design.py` after changing any value.
 
 ## Story
 
@@ -30,7 +30,7 @@ Briefing, 6 to 8 waves, mini-boss (missions 2 to 6), boss introduction, boss fig
 | 5 | Praetorian | Growths that shoot back | Maw Herald |
 | 6 | All of the above | Folding field edges | The Hollow Captain, a dark copy of the player's ship |
 
-Attack patterns, phases and defeat animations are in `data/bosses.json`. Two rules apply to every attack: it shows a warning before it can hurt, and it always leaves a safe gap.
+Attack patterns, phases and defeat animations are in `Content/Data/bosses.json`. Two rules apply to every attack: it shows a warning before it can hurt, and it always leaves a safe gap.
 
 ## Ships
 
@@ -62,6 +62,8 @@ Simulated average player (60% of shots hit, no replays, spends sensibly):
 
 Aetherion takes about one extra replay after the campaign. Buying everything costs 277,000 points. These figures come from a model and need real playtests.
 
+Mission 1 has also been played 200 times by a bot that reacts about as fast as a person (`tests/run.sh`). It wins every time in about two minutes, with a boss fight of about one minute, and earns about 7,600 points. A bot that never dodges wins about one game in ten.
+
 ## Failure
 
 The mission restarts from its beginning. The player **keeps 50% of the kill points** from the attempt and loses the clear bonus. Ships, upgrades and unlocked missions are never lost. The defeat screen states both amounts.
@@ -72,7 +74,7 @@ Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Setti
 
 ## Dialogue
 
-100 lines in 37 scenes, in `data/dialogue.json`. No line is over 110 characters and no scene is over 6 lines. The owner's example exchange is used at the end of mission 4, where Sector Four is secured. Combat lines appear in a small corner panel and never pause the game.
+100 lines in 37 scenes, in `Content/Data/dialogue.json`. No line is over 110 characters and no scene is over 6 lines. The owner's example exchange is used at the end of mission 4, where Sector Four is secured. Combat lines appear in a small corner panel and never pause the game.
 
 ## Opening
 

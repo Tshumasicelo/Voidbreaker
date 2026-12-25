@@ -1,47 +1,38 @@
 # Phase 3: Architecture
 
-## The limitation
+## Engine
 
-The cloud environment used for development has no Unreal Editor. It can write Unreal C++ there, but it cannot compile it, make Blueprints, levels or materials, or package an Android build. No Unreal gameplay or APK exists yet.
+Void Breaker is built in **Unreal Engine 5.8**, as chosen by the owner. A web version was considered and declined.
 
-## Two ways to build it
+The cloud environment used for development has no Unreal Editor, so it cannot compile the Unreal code or package an APK. The code is split to limit that risk:
 
-| | A. Unreal Engine 5 | B. 3D web game packaged for Android |
+| Part | Location | Tested in the cloud |
 |---|---|---|
-| Technology | C++, Blueprints, UMG, Niagara | TypeScript, Three.js, Capacitor |
-| Built and tested | On the owner's PC | In the cloud, on every change |
-| First playable | After Unreal and the Android tools are installed on a PC | From the first gameplay phase, on a phone through a link |
-| Graphics ceiling | Highest | Good stylised 3D, below Unreal |
-| APK size | Large | Small, mostly art and audio |
-| Main risk | Code is untested until the owner compiles it | Older phones may need lower effects settings |
+| Game rules: movement, weapons, enemies, bosses, scoring, dialogue flow | `Source/Voidbreaker/Core` | Yes. Plain C++ with no Unreal code |
+| Models and camera maths | `Source/Voidbreaker/Core` | Yes |
+| Unreal layer: input, drawing, HUD | `Source/Voidbreaker` | No. It has to be compiled and tested on a PC |
 
-**Recommendation: B for this chapter.** The brief puts responsive controls, enjoyable combat and reliable saving above visual effects, and those need constant testing. The design data, story, balance and art carry over if the game later moves to Unreal.
-
-Choose A if a Windows PC with Unreal Engine 5.8 is available and top-end graphics matter most.
+The rules advance in fixed steps of 1/60 second. The Unreal layer passes input in, draws the result and makes no gameplay decisions.
 
 ## Systems
 
-The same split works for both options. Systems communicate through events and never read each other's internals.
+| System | Location | State |
+|---|---|---|
+| Player ship, weapons, enemy AI, boss AI, mission manager, dialogue flow | `Core/VBMission` | Built for mission 1 |
+| Data loading | `Core/VBData`, `Core/VBJson` | Built |
+| Camera | `Core/VBCamera`, `AVBWorldView` | Built |
+| Drawing and effects | `Core/VBMeshes`, `AVBWorldView` | Built with generated models |
+| Mission start, restart, pause | `AVBGameMode` | Built |
+| Touch and keyboard input | `AVBPlayerController`, `UVBHudWidget` | Built |
+| HUD, dialogue panel, pause, results | `UVBHudWidget` | Built. Portraits need the owner's art |
+| Economy, hangar, upgrades, saving | Not started | Phase 5 |
+| Audio | Not started | Phase 6 |
 
-| System | Responsibility | Unreal class | Web module |
-|---|---|---|---|
-| Player ship | Movement, hull, shield | `AVBPlayerShip` | `player` |
-| Camera | Tilted top-down view, shake | `AVBCameraRig` | `camera` |
-| Weapons | Firing, projectile pool | `UVBWeaponComponent` | `weapons` |
-| Enemy AI | Behaviours, formations | `AVBEnemy` + StateTree | `enemies` |
-| Boss AI | Phases, attack patterns | `AVBBoss` + StateTree | `bosses` |
-| Mission manager | Runs the mission steps | `AVBMissionGameMode` | `missions` |
-| Dialogue | Panels, tap, skip, auto | `UVBDialogueSubsystem` | `dialogue` |
-| Economy | Payouts, purchases | `UVBEconomySubsystem` | `economy` |
-| Hangar | Ship selection, stats | `UVBHangarWidget` | `hangar` |
-| Upgrades | Applies permanent bonuses | `UVBUpgradeSubsystem` | `upgrades` |
-| Save | Load, save, migrate | `UVBSaveSubsystem` | `save` |
-| Audio | Music, effects, voices | `UVBAudioSubsystem` | `audio` |
-| UI | HUD, menus | `UVBUIManager` | `ui` |
+Enemy and boss behaviour is in the tested rules, so Unreal's StateTree is not used for it.
 
 ## Data
 
-`data/*.json` is the single source for balance and text. Every row has a unique `Name`, the layout Unreal Data Tables import. The web version reads the files directly. Gameplay code must not contain prices, health values or dialogue.
+`Content/Data/*.json` is the single source for balance and text. The game reads the files when it starts, and `Config/DefaultGame.ini` packs them into the Android build. Gameplay code must not contain prices, health values or dialogue.
 
 ## Saving
 
@@ -69,14 +60,14 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 | Triangles on screen | Under 150,000 |
 | Player ship / enemy / boss | 8,000 / 1,500 / 25,000 triangles |
 | Textures | 1024 px, 2048 px for bosses, compressed |
-| Projectiles | Pooled and drawn in one batch, 300 at most |
+| Projectiles | Pooled, 300 at most. Mission 1 peaks at about 70 |
+| Known gap | Generated ships use 4 to 6 draw calls each. Imported models with one material will fix this |
 | Lights | One directional light. Glow is faked with textures |
 
 ## Android
 
 - Google Play requires new apps to target Android 16 (API 36) since 31 August 2026. A directly installed APK does not go through that check.
-- Epic's documentation recommends SDK 35 for Unreal 5.8. With option A, confirm API 36 support before planning a Play release.
-- Option B needs `dl.google.com` allowed in the cloud environment to download the Android SDK.
+- Epic's documentation recommends SDK 35 for Unreal 5.8. Confirm API 36 support before planning a Play release.
 
 ## Assets still needed
 
@@ -86,7 +77,7 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 
 | Phase | Done when |
 |---|---|
-| 4 Core gameplay | Mission 1 is playable from briefing to Varkon's defeat, then missions 2 to 6 |
+| 4 Core gameplay | **In progress.** Mission 1 is playable from briefing to Varkon's defeat, then missions 2 to 6 |
 | 5 Progression | Purchases and upgrades survive a restart, and no purchase is possible without enough points |
 | 6 Cinematics | Opening and every dialogue scene play, skip and auto-advance |
 | 7 Mobile | Holds the frame rate on a real phone, and the APK installs |

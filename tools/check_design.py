@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = Path(__file__).resolve().parent.parent / "Content" / "Data"
 ACCURACY = 0.6
 PERFORMANCE = 0.5  # share of the maximum performance bonus an average player earns
 MAX_LINE = 110
