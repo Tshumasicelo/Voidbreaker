@@ -199,7 +199,8 @@ std::string Profile::Save() const
 	}
 	const std::string Body = "{\"Version\": " + std::to_string(SaveVersion) + ", \"Points\": " + std::to_string(Points) + ", \"Cleared\": " + std::to_string(Cleared)
 		+ ", \"Ship\": \"" + Ship + "\", \"Weapon\": \"" + Weapon + "\", \"Ships\": " + List(Ships) + ", \"Weapons\": " + List(Weapons)
-		+ ", \"Upgrades\": {" + Levels + "}, \"BestScores\": {" + Scores + "}, \"AutoFire\": " + (AutoFire ? "1" : "0") + ", \"LeftHanded\": " + (LeftHanded ? "1" : "0") + "}";
+		+ ", \"Upgrades\": {" + Levels + "}, \"BestScores\": {" + Scores + "}, \"AutoFire\": " + (AutoFire ? "1" : "0") + ", \"LeftHanded\": " + (LeftHanded ? "1" : "0")
+		+ ", \"Music\": " + (Music ? "1" : "0") + ", \"Sounds\": " + (Sounds ? "1" : "0") + ", \"SeenOpening\": " + (SeenOpening ? "1" : "0") + "}";
 	return Checksum(Body) + "\n" + Body;
 }
 
@@ -254,6 +255,9 @@ bool Profile::Load(const std::string& Text)
 	Out.SelectWeapon(Row["Weapon"].Str());
 	Out.AutoFire = Row["AutoFire"].Int() != 0;
 	Out.LeftHanded = Row["LeftHanded"].Int() != 0;
+	Out.Music = Row["Music"].Int(1) != 0;   // On for saves made before there was sound.
+	Out.Sounds = Row["Sounds"].Int(1) != 0;
+	Out.SeenOpening = Row["SeenOpening"].Int() != 0;
 	*this = Out;
 	return true;
 }

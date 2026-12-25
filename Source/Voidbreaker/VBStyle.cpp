@@ -68,7 +68,9 @@ void LoadPictures(TArray<TObjectPtr<UTexture2D>>& Textures)
 	for (const TCHAR* Name : { TEXT("Icon_Hangar"), TEXT("Icon_Weapons"), TEXT("Icon_Missions"), TEXT("Icon_Store"), TEXT("Icon_Upgrade"), TEXT("Icon_Settings"), TEXT("Icon_Radar"),
 		TEXT("Icon_Target"), TEXT("Icon_Shield"), TEXT("Icon_Missile"), TEXT("Icon_Laser"), TEXT("Icon_Special"), TEXT("Icon_Speed"), TEXT("Icon_Health"), TEXT("Icon_Armour"),
 		TEXT("Icon_Energy"), TEXT("Icon_Currency"), TEXT("Icon_Navigation"), TEXT("Icon_Pause"), TEXT("Icon_Lock"), TEXT("Round"), TEXT("RoundOn"), TEXT("RoundHot"),
-		TEXT("Stick"), TEXT("Knob"), TEXT("Portrait"), TEXT("NameTab"), TEXT("Logo"), TEXT("BannerWon"), TEXT("BannerLost"), TEXT("Portrait_Varkon") })
+		TEXT("Stick"), TEXT("Knob"), TEXT("Portrait"), TEXT("NameTab"), TEXT("Logo"), TEXT("BannerWon"), TEXT("BannerLost"),
+		TEXT("Portrait_Varkon"), TEXT("Portrait_Drakthul"), TEXT("Portrait_Nyxara"), TEXT("Portrait_Kraevon"), TEXT("Portrait_Zerath"), TEXT("Portrait_Xerathion"),
+		TEXT("Portrait_FoundryColossus"), TEXT("Portrait_MawHerald"), TEXT("Portrait_EchoShade"), TEXT("Portrait_HollowCaptain") })
 	{
 		Wanted.Add({ Name, TEXT("UI"), Whole });
 	}
@@ -189,11 +191,24 @@ TSharedRef<SWidget> Fade(TSharedRef<SWidget> Content, FFraction Opacity)
 		];
 }
 
+TFunction<void(FName)>& SoundHook()
+{
+	static TFunction<void(FName)> Hook;
+	return Hook;
+}
+
 TSharedRef<SWidget> Button(FBrushSource Source, float Width, float Height, TSharedRef<SWidget> Content, TFunction<void()> Action)
 {
 	return SNew(SBox).WidthOverride(U(Width)).HeightOverride(U(Height))
 	[
-		SNew(SVBTouchArea).OnPressed(FSimpleDelegate::CreateLambda([Action]() { Action(); }))
+		SNew(SVBTouchArea).OnPressed(FSimpleDelegate::CreateLambda([Action]()
+		{
+			if (SoundHook())
+			{
+				SoundHook()(TEXT("Tap"));
+			}
+			Action();
+		}))
 		[
 			SNew(SBorder).BorderImage_Lambda([Source]() { return Source(); }).Padding(U(8.f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[

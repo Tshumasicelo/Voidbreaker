@@ -4,8 +4,10 @@
 #include "../Source/Voidbreaker/Core/VBCamera.h"
 #include "../Source/Voidbreaker/Core/VBJson.h"
 #include "../Source/Voidbreaker/Core/VBMeshes.h"
+#include "../Source/Voidbreaker/Core/VBOpening.h"
 #include "../Source/Voidbreaker/Core/VBProfile.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -355,6 +357,7 @@ static void TestSaving()
 
 	vb::Profile Q(Data);
 	EXPECT(Q.Load(Text) && Q.Save() == Text);
+	EXPECT(Q.Music && Q.Sounds && !Q.SeenOpening);
 	EXPECT(Q.GetWeapon().Name == "Spread" && Q.GetUpgradeLevel("Armour") == 1 && Q.LeftHanded && Q.GetCleared() == 1);
 
 	// A damaged or edited file is refused, and what was loaded before stays.
@@ -458,6 +461,46 @@ static void TestCampaign()
 	PlayCampaigns("Casual player", Bot::Casual(), 5.f);
 }
 
+static void TestOpening()
+{
+	using namespace vb::Opening;
+	// Each of the four lines gets its time, and the scenes follow one another without a gap.
+	EXPECT(Data.Scene(0, "Opening").size() == static_cast<size_t>((BridgeTo - BridgeFrom) / LineSeconds));
+	EXPECT(Line(BridgeFrom - 0.1f) == -1 && Line(BridgeFrom + 0.1f) == 0 && Line(BridgeTo - 0.1f) == 3 && Line(BridgeTo + 0.1f) == -1);
+	EXPECT(FirstSignal + SignalGap * Signals < FleetFrom + 1.f && FleetTo <= BridgeFrom && BridgeTo <= FlyByFrom && TitleFrom < StudioFrom && StudioFrom < End);
+	EXPECT(Show(5, 0, 10) > 0.99f && Show(0, 0, 10) == 0.f && Show(10, 0, 10) == 0.f && Show(-5, 0, 10) == 0.f);
+}
+
+// The rules of each kind of foe, one at a time.
+static void TestFoes()
+{
+	const vb::Loadout Gear{ Data.Ships[2], Data.Weapons[0] };
+	std::set<int> Types;
+	std::set<vb::EThing> Things;
+	std::set<std::string> Bosses;
+	bool Shielded = false, Armoured = false, Diving = false, Decoys = false, Pulled = false, Healed = false, Narrow = false, Dark = false;
+	for (int Number = 1; Number <= 6; ++Number)
+	{
+		Play(31, Bot(), [&](vb::Mission& M)
+		{
+			for (const vb::Enemy& E : M.GetEnemies()) { Types.insert(E.Type); Shielded = Shielded || E.Shielded; }
+			for (const vb::Thing& T : M.GetThings()) { Things.insert(T.Kind); }
+			const vb::Boss& B = M.GetBoss();
+			if (B.Active)
+			{
+				Bosses.insert(B.Data->Name);
+				Armoured = Armoured || B.Armoured(); Diving = Diving || B.Dive == vb::Boss::EDive::Down;
+				Decoys = Decoys || !B.Decoys.empty(); Pulled = Pulled || B.PullSeconds > 0;
+				if (B.Armoured()) { EXPECT(B.Health == B.MaxHealth); } // Nothing gets past the armour.
+			}
+			for (const vb::Event& E : M.GetEvents()) { Healed = Healed || E.Type == vb::EEvent::Heal; }
+			Narrow = Narrow || M.GetEdge() < 450; Dark = Dark || M.GetBlackout() > 0.9f;
+		}, &Gear, nullptr, Number);
+	}
+	EXPECT(Types.size() == 8 && Bosses.size() == 11 && Things.size() == 7);
+	EXPECT(Shielded && Armoured && Diving && Decoys && Pulled && Healed && Narrow && Dark);
+}
+
 static void TestSpecials()
 {
 	for (const vb::ShipData& Ship : Data.Ships)
@@ -549,17 +592,28 @@ int main(int Count, char** Arguments)
 		{ "Spread cannon", TestSpreadCannon },
 		{ "Camera framing", TestCameraFraming },
 		{ "Models", TestModels },
+		{ "Opening film", TestOpening },
+		{ "Enemies, bosses and hazards", TestFoes },
 		{ "Specials", TestSpecials },
 		{ "Balance", TestBalance },
 		{ "Whole campaign", TestCampaign },
 	};
+	// Names after the data folder run only those tests. "-Name" leaves one out.
+	const std::set<std::string> Asked(Arguments + std::min(Count, 2), Arguments + Count);
+	const bool Only = !Asked.empty() && Asked.begin()->front() != '-';
+	int Ran = 0;
 	for (const auto& T : Tests)
 	{
+		if (Only ? !Asked.count(T.Name) : Asked.count(std::string("-") + T.Name) > 0)
+		{
+			continue;
+		}
+		++Ran;
 		const int Before = Failures;
 		std::printf("%s\n", T.Name);
 		T.Test();
 		std::printf("  %s\n", Failures == Before ? "ok" : "FAILED");
 	}
-	std::printf("\n%s\n", Failures ? "TESTS FAILED" : "All tests passed");
-	return Failures ? 1 : 0;
+	std::printf("\n%s (%d of %zu tests run)\n", Failures ? "TESTS FAILED" : "All passed", Ran, std::size(Tests));
+	return Failures || Ran == 0 ? 1 : 0;
 }

@@ -35,6 +35,11 @@ void AVBPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 
 	AVBGameMode* Game = GetWorld()->GetAuthGameMode<AVBGameMode>();
+	if (Game && Game->IsInOpening() && (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter)))
+	{
+		Game->SkipOpening();
+		return;
+	}
 	vb::Mission* Mission = Game ? Game->GetMission() : nullptr;
 	if (!Mission)
 	{

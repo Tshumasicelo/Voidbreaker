@@ -108,6 +108,15 @@ public:
 		{
 			std::swap(B, C);
 		}
+		// At a sharp tip, a corner's smooth normal can point away from its own face, which would draw it black.
+		const Vec3 Front = Unit(Dot(Face, Outward) > 0.f ? Face : Face * -1.f);
+		for (Point* Item : { &A, &B, &C })
+		{
+			if (Dot(Item->N, Front) < 0.05f)
+			{
+				Item->N = Front;
+			}
+		}
 		MeshSection& Section = Out[Current];
 		for (const Point& Item : { A, B, C })
 		{
@@ -301,16 +310,25 @@ public:
 			const Vec3 P = (B.At * 2.f + (C.At - A.At) * F + (A.At * 2.f - B.At * 5.f + C.At * 4.f - D.At) * F2 + (B.At * 3.f - A.At - C.At * 3.f + D.At) * F3) * 0.5f;
 			return Bend{ P, B.Width + (C.Width - B.Width) * F, B.Thick + (C.Thick - B.Thick) * F };
 		};
+		const auto Direction = [&](float T) { return Unit(At(std::min(static_cast<float>(Path.size() - 1), T + 0.05f)).At - At(std::max(0.f, T - 0.05f)).At); };
+		// "Up" has no meaning for a horn that points straight up. Those carry their sides along from ring to ring instead.
+		bool Upright = false;
+		for (int i = 0; i <= Last; ++i)
+		{
+			Upright = Upright || std::fabs(Direction(static_cast<float>(i) / static_cast<float>(Steps)).Z) > 0.95f;
+		}
 		std::vector<std::vector<Point>> Grid;
 		float Travelled = 0.f;
+		Vec3 LastSide;
 		for (int i = 0; i <= Last; ++i)
 		{
 			const float T = static_cast<float>(i) / static_cast<float>(Steps);
 			const Bend Here = At(T);
-			const Vec3 Along = Unit(At(std::min(static_cast<float>(Path.size() - 1), T + 0.05f)).At - At(std::max(0.f, T - 0.05f)).At);
+			const Vec3 Along = Direction(T);
 			// Keep the flat side facing up as far as possible.
 			const Vec3 Up = std::fabs(Along.Z) > 0.95f ? Vec3{ 1, 0, 0 } : Vec3{ 0, 0, 1 };
-			const Vec3 Side = Unit(Cross(Up, Along)), Top = Cross(Along, Side);
+			const Vec3 Side = Upright && i > 0 ? Unit(LastSide - Along * Dot(LastSide, Along)) : Unit(Cross(Up, Along)), Top = Cross(Along, Side);
+			LastSide = Side;
 			if (i > 0)
 			{
 				const Vec3 Moved = Here.At - Grid.back().back().P;
@@ -431,4 +449,7 @@ constexpr uint32_t CoreBlue = 0xBFF4FF;
 constexpr uint32_t FlameBlue = 0x2FA8FF;
 
 void BuildHangar(Builder& B);
+
+// Builds the enemies, bosses and scenery. Returns false for models that belong to another file.
+bool BuildFleet(Builder& B, EModel Model);
 }

@@ -41,7 +41,17 @@ struct MeshSection
 
 using Mesh = std::vector<MeshSection>;
 
-enum class EModel { Vanguard, Phantom, Nova, Eclipse, Aetherion, Scout, Fighter, Bulwark, Dreadnought, Missile, Beam, Asteroid, Planet, Sky, Hangar, Count };
+enum class EModel
+{
+	Vanguard, Phantom, Nova, Eclipse, Aetherion, // In the same order as the ship tiers.
+	Scout, Fighter, Bulwark, Drone, Interceptor, CyberTrooper, Sentinel, Praetorian, // In the same order as enemies.json.
+	Dreadnought, CinderWarden, Drakthul, Nyxara, FoundryColossus, Kraevon, MawHerald, Zerath, Xerathion,
+	ArmourPlate, Turret, Crystal, // Boss parts.
+	Missile, Beam, Asteroid, Wreck, Pod, Crusher,
+	Gantry, Spire, Gate, // Scenery.
+	Planet, Sky, Hangar,
+	Count
+};
 
 Mesh BuildModel(EModel Model);
 }

@@ -9,6 +9,7 @@
 #include "VBGameMode.generated.h"
 
 class AVBWorldView;
+class UVBSounds;
 
 /** Loads the game data and the saved profile, and moves between the hangar and missions. */
 UCLASS()
@@ -31,7 +32,12 @@ public:
 	/** Null while in the hangar. */
 	vb::Mission* GetMission() { return bInMission ? &Mission : nullptr; }
 
-	bool IsInMenu() const { return Profile.IsValid() && !bInMission; }
+	bool IsInOpening() const { return OpeningTime >= 0.f; }
+	float GetOpeningTime() const { return OpeningTime; }
+	bool CanSkipOpening() const;
+	void SkipOpening();
+
+	bool IsInMenu() const { return Profile.IsValid() && !bInMission && !IsInOpening(); }
 	void StartMission(int32 Number);
 	void RestartMission();
 	void OpenHangar();
@@ -46,6 +52,9 @@ public:
 	/** Call after every change to the profile. */
 	void SaveProfile() const;
 
+	UVBSounds* GetSounds() const { return Sounds; }
+	void ApplySoundSettings();
+
 	/** Shown on screen if the data files are missing or broken. */
 	const FString& GetLoadError() const { return LoadError; }
 
@@ -54,6 +63,7 @@ public:
 
 private:
 	void LoadProfile();
+	void TickOpening(float DeltaSeconds);
 
 	vb::GameData Data;
 	vb::Mission Mission;
@@ -61,9 +71,13 @@ private:
 	bool bInMission = false;
 	bool bMissionPaused = false;
 	bool bResultSaved = false;
+	float OpeningTime = -1.f; // Below zero when it is not playing.
 	int32 ShownShip = 0;
 	FString LoadError;
 
 	UPROPERTY()
 	TObjectPtr<AVBWorldView> View;
+
+	UPROPERTY()
+	TObjectPtr<UVBSounds> Sounds;
 };

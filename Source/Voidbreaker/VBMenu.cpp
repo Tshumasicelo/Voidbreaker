@@ -80,9 +80,19 @@ EVisibility SVBMenu::TabVisibility(ETab Which) const { return ShowIf(Tab == Whic
 
 void SVBMenu::Change(TFunction<bool(vb::Profile&)> Action)
 {
-	if (Profile() && Action(*Profile()))
+	if (!Profile())
+	{
+		return;
+	}
+	const int32 Before = Profile()->GetPoints();
+	const bool bWorked = Action(*Profile());
+	if (bWorked)
 	{
 		Game->SaveProfile();
+	}
+	if (SoundHook() && (!bWorked || Profile()->GetPoints() < Before))
+	{
+		SoundHook()(bWorked ? TEXT("Buy") : TEXT("Deny"));
 	}
 }
 
@@ -493,7 +503,7 @@ TSharedRef<SWidget> SVBMenu::BuildMissions()
 									const int32 Best = Profile()->GetBestScore(Number);
 									return Best > 0 ? FText::Format(LOCTEXT("Best", "BEST SCORE {0}"), Best) : LOCTEXT("TapToStart", "TAP TO START");
 								}
-								return bBuilt ? FText::Format(LOCTEXT("ClearFirst", "CLEAR MISSION {0} FIRST"), Number - 1) : LOCTEXT("NotBuilt", "NOT IN THIS VERSION YET");
+								return bBuilt ? FText::Format(LOCTEXT("ClearFirst", "CLEAR MISSION {0} FIRST"), Number - 1) : LOCTEXT("NotBuilt", "NOT AVAILABLE");
 							}, Body(14.f), Quiet)
 						], [Open]() { return Open() ? 1.f : 0.65f; }))
 				]
@@ -529,6 +539,7 @@ TSharedRef<SWidget> SVBMenu::Toggle(const FText& Name, const FText& Note, bool v
 						P.*Setting = !(P.*Setting);
 						return true;
 					});
+					Game->ApplySoundSettings();
 				})
 		];
 }
@@ -540,7 +551,11 @@ TSharedRef<SWidget> SVBMenu::BuildSettings()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
 		[Toggle(LOCTEXT("AutoFire", "AUTO-FIRE"), LOCTEXT("AutoFireNote", "The laser fires without holding the button."), &vb::Profile::AutoFire)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
-		[Toggle(LOCTEXT("LeftHanded", "LEFT-HANDED"), LOCTEXT("LeftHandedNote", "Swaps the stick and the buttons."), &vb::Profile::LeftHanded)]);
+		[Toggle(LOCTEXT("LeftHanded", "LEFT-HANDED"), LOCTEXT("LeftHandedNote", "Swaps the stick and the buttons."), &vb::Profile::LeftHanded)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
+		[Toggle(LOCTEXT("Music", "MUSIC"), LOCTEXT("MusicNote", "A track for each region and boss."), &vb::Profile::Music)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
+		[Toggle(LOCTEXT("Sounds", "SOUND EFFECTS"), LOCTEXT("SoundsNote", "Weapons, explosions and buttons."), &vb::Profile::Sounds)]);
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -14,6 +14,7 @@ ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.proje
 
 # Folders of interface pictures. Every file in them is imported under the same name.
 PICTURES = ("UI", "People")
+SOUNDS = os.path.join(os.path.dirname(ART), "Audio")
 
 lib = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
@@ -22,7 +23,7 @@ assets = unreal.EditorAssetLibrary
 TEXTURES = {
     "Hull_Colour": (True, False), "Hull_Normal": (False, True), "Hull_Lights": (True, False),
     "Alien_Colour": (True, False), "Alien_Normal": (False, True), "Alien_Lights": (True, False),
-    "Nebula": (True, False), "Earth": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False),
+    **{f"Sky{number}": (True, False) for number in range(1, 7)}, "Earth": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False),
 }
 
 
@@ -81,6 +82,29 @@ def import_pictures(found):
         if not name.startswith(("Icon_", "Round")):
             texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
         assets.save_loaded_asset(texture)
+
+
+def missing_sounds():
+    names = [os.path.splitext(file)[0] for file in sorted(os.listdir(SOUNDS)) if file.endswith(".wav")]
+    return [name for name in names if not assets.does_asset_exist(f"{FOLDER}/Audio/{name}")]
+
+
+def import_sounds(names):
+    tasks = []
+    for name in names:
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", os.path.join(SOUNDS, name + ".wav"))
+        task.set_editor_property("destination_path", f"{FOLDER}/Audio")
+        task.set_editor_property("destination_name", name)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", False)
+        tasks.append(task)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for name in names:
+        sound = unreal.load_asset(f"{FOLDER}/Audio/{name}")
+        sound.set_editor_property("looping", name.startswith("Music_"))
+        assets.save_loaded_asset(sound)
 
 
 class Graph:
@@ -233,27 +257,45 @@ def build_planet(name):
     g.finish()
 
 
+def build_ghost(name):
+    """A shape made of light with a bright outline, for cloaked, phased and false ships."""
+    g = Graph(name, unlit=True, additive=True)
+    light = g.multiply(g.add(g.multiply(g.edge(1.6), g.constant(1.5)), g.constant(0.12)), g.colour())
+    g.output(g.multiply(light, g.scalar("Strength", 2.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_lane(name):
+    """A flat sheet of light, for warnings on the field and its closing sides."""
+    g = Graph(name, unlit=True, additive=True, two_sided=True)
+    g.output(g.multiply(g.colour(), g.scalar("Strength", 0.5)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
 def build_sky(name):
     g = Graph(name, unlit=True, two_sided=True)
-    g.output(g.multiply(g.picture("Picture", "Nebula"), g.scalar("Strength", 1.0), "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.output(g.multiply(g.picture("Picture", "Sky1"), g.scalar("Strength", 1.0), "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     g.finish()
 
 
 MATERIALS = {
     "M_Hull": build_hull, "M_Glass": build_glass, "M_Glow": build_glow, "M_Flame": build_flame,
-    "M_Sprite": build_sprite, "M_Shield": build_shield, "M_Sky": build_sky, "M_Planet": build_planet,
+    "M_Sprite": build_sprite, "M_Shield": build_shield, "M_Sky": build_sky, "M_Planet": build_planet, "M_Ghost": build_ghost, "M_Lane": build_lane,
 }
 
 
 def build():
     missing = [name for name in MATERIALS if not assets.does_asset_exist(f"{FOLDER}/{name}")]
     pictures = missing_pictures()
-    if not missing and not pictures and all(assets.does_asset_exist(f"{FOLDER}/{name}") for name in TEXTURES):
+    sounds = missing_sounds()
+    if not missing and not pictures and not sounds and all(assets.does_asset_exist(f"{FOLDER}/{name}") for name in TEXTURES):
         return
-    unreal.log("Void Breaker: building textures and materials")
+    unreal.log("Void Breaker: building textures, materials and sounds. This takes a while the first time.")
     import_textures()
     if pictures:
         import_pictures(pictures)
+    if sounds:
+        import_sounds(sounds)
     for name in missing:
         try:
             MATERIALS[name](name)

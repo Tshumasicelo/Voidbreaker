@@ -1,7 +1,10 @@
 #include "VBGameMode.h"
 
 #include "VBPlayerController.h"
+#include "VBSounds.h"
 #include "VBWorldView.h"
+
+#include "Core/VBOpening.h"
 
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -40,6 +43,8 @@ void AVBGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	View = GetWorld()->SpawnActor<AVBWorldView>();
+	Sounds = NewObject<UVBSounds>(this);
+	ApplySoundSettings();
 }
 
 void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -59,6 +64,7 @@ void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	}
 	LoadProfile();
 	OpenHangar();
+	OpeningTime = 0.f;
 }
 
 // ---- Saving ----
@@ -106,6 +112,61 @@ void AVBGameMode::SaveProfile() const
 }
 
 // ---- Moving between screens ----
+
+void AVBGameMode::ApplySoundSettings()
+{
+	if (Sounds && Profile.IsValid())
+	{
+		Sounds->SetEnabled(Profile->Sounds, Profile->Music);
+	}
+}
+
+bool AVBGameMode::CanSkipOpening() const
+{
+	return IsInOpening() && Profile.IsValid() && (Profile->SeenOpening || OpeningTime > vb::Opening::SkipAllowed);
+}
+
+void AVBGameMode::SkipOpening()
+{
+	if (CanSkipOpening())
+	{
+		OpeningTime = vb::Opening::End;
+	}
+}
+
+void AVBGameMode::TickOpening(float DeltaSeconds)
+{
+	using namespace vb;
+	const float Before = OpeningTime;
+	// A slow first frame, while the art loads, must not eat the start of the film.
+	OpeningTime += FMath::Min(DeltaSeconds, 0.1f);
+	const auto Passed = [&](float Moment) { return Before < Moment && OpeningTime >= Moment && OpeningTime < Opening::End; };
+
+	Sounds->PlayMusic(TEXT("Opening"));
+	for (int32 i = 0; i < Opening::Signals; ++i)
+	{
+		if (Passed(Opening::FirstSignal + static_cast<float>(i) * Opening::SignalGap))
+		{
+			Sounds->Play(TEXT("Ping"), 0.7f, 0.f);
+		}
+	}
+	if (Passed(Opening::FleetFrom)) { Sounds->Play(TEXT("BossSting"), 0.6f); }
+	if (Passed(Opening::FlyByFrom)) { Sounds->Play(TEXT("Missile")); Sounds->Play(TEXT("Dash")); }
+	if (Passed(Opening::TitleFrom)) { Sounds->Play(TEXT("BigExplosion"), 0.8f); }
+	if (Passed(Opening::StudioFrom)) { Sounds->Play(TEXT("Won"), 0.5f); }
+
+	if (OpeningTime >= Opening::End)
+	{
+		OpeningTime = -1.f;
+		if (!Profile->SeenOpening)
+		{
+			Profile->SeenOpening = true;
+			SaveProfile();
+		}
+		return;
+	}
+	View->SyncOpening(OpeningTime, DeltaSeconds);
+}
 
 bool AVBGameMode::HasMaterials() const
 {
@@ -172,7 +233,7 @@ void AVBGameMode::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	AVBPlayerController* Controller = Cast<AVBPlayerController>(GetWorld()->GetFirstPlayerController());
-	if (!Profile.IsValid() || !View || !Controller)
+	if (!Profile.IsValid() || !View || !Sounds || !Controller)
 	{
 		return;
 	}
@@ -180,8 +241,14 @@ void AVBGameMode::Tick(float DeltaSeconds)
 	{
 		Controller->SetViewTarget(View);
 	}
+	if (IsInOpening())
+	{
+		TickOpening(DeltaSeconds);
+		return;
+	}
 	if (!bInMission)
 	{
+		Sounds->PlayMusic(TEXT("Hangar"));
 		View->SyncHangar(ShownShip, DeltaSeconds);
 		return;
 	}
@@ -197,6 +264,7 @@ void AVBGameMode::Tick(float DeltaSeconds)
 		Profile->Finish(Mission);
 		SaveProfile();
 	}
+	Sounds->Follow(Mission);
 	View->Sync(Mission, bMissionPaused ? 0.f : DeltaSeconds);
 	Mission.ClearEvents();
 }

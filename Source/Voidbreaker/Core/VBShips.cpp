@@ -530,6 +530,10 @@ void MissileModel(Builder& B)
 Mesh BuildModel(EModel Model)
 {
 	Builder B;
+	if (BuildFleet(B, Model))
+	{
+		return B.Out;
+	}
 	switch (Model)
 	{
 	case EModel::Vanguard: Vanguard(B); break;
@@ -551,7 +555,7 @@ Mesh BuildModel(EModel Model)
 	case EModel::Planet: B.Use(ESurface::Planet, 0xFFFFFF); B.Ball({}, 10, 72, 36); break;
 	case EModel::Hangar: BuildHangar(B); break;
 	case EModel::Sky: B.Use(ESurface::Sky, 0xFFFFFF); B.Ball({}, 10, 48, 24, 0.f, true); break;
-	case EModel::Count: break;
+	default: break;
 	}
 	return B.Out;
 }

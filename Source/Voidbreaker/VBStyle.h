@@ -61,6 +61,9 @@ TSharedRef<SWidget> Solid(const FLinearColor& Colour);
 /** Content whose opacity can change while it is shown. */
 TSharedRef<SWidget> Fade(TSharedRef<SWidget> Content, FFraction Opacity);
 
+/** Called with the name of a sound when a button is pressed. */
+TFunction<void(FName)>& SoundHook();
+
 /** A frame that can be pressed. */
 TSharedRef<SWidget> Button(FBrushSource Source, float Width, float Height, TSharedRef<SWidget> Content, TFunction<void()> Action);
 TSharedRef<SWidget> TextButton(const FText& Text, FName FrameName, float Width, float Height, float FontSize, TFunction<void()> Action);

@@ -2,10 +2,11 @@
 """Paints the textures in Content/Art. Needs numpy and Pillow.
 
 Run: python3 tools/make_textures.py            for everything
-     python3 tools/make_textures.py alien fire for some of them
+     python3 tools/make_textures.py alien sky2 for some of them
 """
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -146,21 +147,32 @@ def earth():
     save("Earth.png", image * (1 - cloud) + np.array([0.90, 0.94, 1.0]) * cloud)
 
 
-def nebula():
-    """The violet and blue sky from the combat reference, as a full 360 degree picture."""
+# One sky for each mission: empty space, main cloud, its bright parts, second cloud, its bright parts, cover, seed.
+SKIES = {
+    1: ([0.020, 0.043, 0.102], [0.165, 0.090, 0.275], [0.42, 0.12, 0.30], [0.02, 0.13, 0.20], [0.10, 0.46, 0.48], 0.38, 1),
+    2: ([0.040, 0.012, 0.020], [0.185, 0.036, 0.040], [0.36, 0.13, 0.05], [0.10, 0.02, 0.05], [0.34, 0.18, 0.09], 0.42, 101),
+    3: ([0.012, 0.022, 0.065], [0.045, 0.060, 0.215], [0.14, 0.12, 0.34], [0.01, 0.12, 0.24], [0.08, 0.46, 0.60], 0.38, 201),
+    4: ([0.022, 0.028, 0.038], [0.085, 0.095, 0.120], [0.38, 0.19, 0.07], [0.05, 0.06, 0.08], [0.24, 0.24, 0.26], 0.44, 301),
+    5: ([0.009, 0.010, 0.024], [0.070, 0.028, 0.125], [0.18, 0.06, 0.30], [0.01, 0.11, 0.08], [0.10, 0.52, 0.36], 0.45, 401),
+    6: ([0.006, 0.006, 0.014], [0.080, 0.062, 0.140], [0.34, 0.30, 0.44], [0.03, 0.03, 0.06], [0.30, 0.30, 0.42], 0.47, 501),
+}
+
+
+def sky(number):
+    """The space around one mission, as a full 360 degree picture."""
+    base, main, main_bright, other, other_bright, cover, seed = SKIES[number]
     shape = (1024, 2048)
-    big, mid, fine = noise(shape, 2.0, 1), noise(shape, 1.75, 2), noise(shape, 1.45, 3)
-    cloud = smooth(0.38, 0.85, big * 0.6 + mid * 0.28 + fine * 0.12)
-    second = smooth(0.46, 0.86, noise(shape, 1.95, 7) * 0.6 + noise(shape, 1.6, 8) * 0.4)
-    dark = smooth(0.45, 0.8, noise(shape, 1.75, 9))
-    base = np.array([0.020, 0.043, 0.102])
-    image = np.ones(shape + (3,)) * base
-    image += cloud[..., None] * np.array([0.165, 0.090, 0.275])
-    image += (cloud ** 3)[..., None] * np.array([0.42, 0.12, 0.30])
-    image += second[..., None] * np.array([0.02, 0.13, 0.20])
-    image += (second ** 4 * fine)[..., None] * np.array([0.10, 0.46, 0.48])
+    big, mid, fine = noise(shape, 2.0, seed), noise(shape, 1.75, seed + 1), noise(shape, 1.45, seed + 2)
+    cloud = smooth(cover, cover + 0.47, big * 0.6 + mid * 0.28 + fine * 0.12)
+    second = smooth(0.46, 0.86, noise(shape, 1.95, seed + 6) * 0.6 + noise(shape, 1.6, seed + 7) * 0.4)
+    dark = smooth(0.45, 0.8, noise(shape, 1.75, seed + 8))
+    image = np.ones(shape + (3,)) * np.array(base)
+    image += cloud[..., None] * np.array(main)
+    image += (cloud ** 3)[..., None] * np.array(main_bright)
+    image += second[..., None] * np.array(other)
+    image += (second ** 4 * fine)[..., None] * np.array(other_bright)
     image *= (1 - 0.62 * dark)[..., None]
-    rng = np.random.default_rng(5)
+    rng = np.random.default_rng(seed + 4)
     for count, low, high, size in ((6500, 0.12, 0.5, 0), (420, 0.6, 1.0, 0), (45, 0.8, 1.1, 1)):
         for y, x, level, tint in zip(rng.integers(8, shape[0] - 8, count), rng.integers(0, shape[1], count),
                                      rng.uniform(low, high, count), rng.integers(0, 3, count)):
@@ -169,7 +181,7 @@ def nebula():
             for reach in range(1, size + 1):
                 for dy, dx in ((0, reach), (0, -reach), (reach, 0), (-reach, 0)):
                     image[y + dy, (x + dx) % shape[1]] += colour * 0.4 / reach
-    save("Nebula.png", image)
+    save(f"Sky{number}.png", image)
 
 
 def fire():
@@ -225,7 +237,8 @@ def alien():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = {job.__name__: job for job in (hull, alien, earth, nebula, fire, flare, energy)}
+    jobs = {job.__name__: job for job in (hull, alien, earth, fire, flare, energy)}
+    jobs.update({f"sky{number}": partial(sky, number) for number in SKIES})
     chosen = [jobs[name] for name in sys.argv[1:]] or list(jobs.values())
     with ProcessPoolExecutor() as pool:
         for done in [pool.submit(job) for job in chosen]:

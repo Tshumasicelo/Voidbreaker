@@ -2,8 +2,11 @@
 
 #include "VBGameMode.h"
 #include "VBMenu.h"
+#include "VBSounds.h"
 #include "VBStyle.h"
 #include "VBTouchArea.h"
+
+#include "Core/VBOpening.h"
 
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -28,7 +31,14 @@ FName SpeakerName(const vb::DialogueLine& Line) { return FName(UTF8_TO_TCHAR(Lin
 /** The picture for a speaker, or none. */
 FName PortraitFor(FName Speaker)
 {
-	return Speaker == CaptainName ? FName(TEXT("Captain")) : Speaker == MichelleName ? FName(TEXT("Michelle")) : Speaker == FName(TEXT("VARKON")) ? FName(TEXT("Portrait_Varkon")) : NAME_None;
+	static const TMap<FName, FName> Portraits = {
+		{ CaptainName, TEXT("Captain") }, { MichelleName, TEXT("Michelle") }, { TEXT("VARKON"), TEXT("Portrait_Varkon") }, { TEXT("DRAK'THUL"), TEXT("Portrait_Drakthul") },
+		{ TEXT("NYXARA"), TEXT("Portrait_Nyxara") }, { TEXT("KRAEVON"), TEXT("Portrait_Kraevon") }, { TEXT("ZERATH"), TEXT("Portrait_Zerath") },
+		{ TEXT("XERATHION"), TEXT("Portrait_Xerathion") }, { TEXT("FOUNDRY COLOSSUS"), TEXT("Portrait_FoundryColossus") }, { TEXT("MAW HERALD"), TEXT("Portrait_MawHerald") },
+		{ TEXT("ECHO SHADE"), TEXT("Portrait_EchoShade") }, { TEXT("HOLLOW CAPTAIN"), TEXT("Portrait_HollowCaptain") },
+	};
+	const FName* Found = Portraits.Find(Speaker);
+	return Found ? *Found : NAME_None;
 }
 }
 
@@ -73,6 +83,7 @@ public:
 			[
 				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Game.IsValid() && Game->IsInMenu()); })[SNew(SVBMenu).Game(Game)]
 			]
+			+ SOverlay::Slot()[BuildOpening()]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(!Problem().IsEmpty(), EVisibility::HitTestInvisible); })
@@ -240,7 +251,11 @@ private:
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(6.f), 0.f, U(4.f))[Row]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					Label([Health]() { return FText::Format(LOCTEXT("BossHealth", "HULL {0}"), FText::AsPercent(Health())); }, Body(15.f), Palette().White)
+					Label([this, Health]()
+					{
+						const int32 Parts = Get() ? static_cast<int32>(Get()->GetBoss().Parts.size()) : 0;
+						return Parts > 0 ? FText::Format(LOCTEXT("BossArmour", "ARMOUR: {0} LEFT"), Parts) : FText::Format(LOCTEXT("BossHealth", "HULL {0}"), FText::AsPercent(Health()));
+					}, Body(15.f), Palette().White)
 				])
 		];
 	}
@@ -500,6 +515,7 @@ private:
 					if (vb::Mission* M = Get())
 					{
 						M->NextLine();
+						SoundHook()(TEXT("Talk"));
 					}
 				}))
 				[
@@ -521,6 +537,87 @@ private:
 						M->SkipDialogue();
 					}
 				})
+			];
+	}
+
+	// ---- Opening film ----
+
+	float Film() const { return Game.IsValid() ? Game->GetOpeningTime() : -1.f; }
+
+	const vb::DialogueLine* FilmLine() const
+	{
+		const int32 Index = vb::Opening::Line(Film());
+		return Index >= 0 && Index < static_cast<int32>(FilmLines.size()) ? &FilmLines[static_cast<size_t>(Index)] : nullptr;
+	}
+
+	TSharedRef<SWidget> BuildOpening()
+	{
+		namespace Film_ = vb::Opening;
+		if (Game.IsValid())
+		{
+			FilmLines = Game->GetData().Scene(0, "Opening");
+		}
+		const auto Part = [this](float From, float To, float FadeSeconds) { return [this, From, To, FadeSeconds]() { return Film_::Show(Film(), From, To, FadeSeconds); }; };
+		const auto Line = [this]() { return FilmLine(); };
+		const TSharedRef<SWidget> Bridge = SNew(SOverlay)
+			+ SOverlay::Slot()[Solid(Palette().Navy)]
+			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(0.f, U(76.f), 0.f, 0.f)[Image(TEXT("Bridge"), 1280.f, 388.f)]
+			+ SOverlay::Slot().VAlign(VAlign_Bottom).HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, U(54.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					Icon([Line]() { return Picture(Line() ? PortraitFor(SpeakerName(*Line())) : NAME_None); }, 120.f)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(U(22.f), 0.f, 0.f, 0.f)
+				[
+					SNew(SBox).WidthOverride(U(640.f))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[Label([Line]() { return Line() ? ToText(Line()->Speaker) : FText::GetEmpty(); }, Comic(20.f), Palette().Gold)]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(6.f), 0.f, 0.f)
+						[
+							SNew(STextBlock).Font(Light(26.f)).ColorAndOpacity(Palette().White).AutoWrapText(true)
+							.Text_Lambda([Line]() { return Line() ? ToText(Line()->Text) : FText::GetEmpty(); })
+						]
+					]
+				]
+			];
+		return SNew(SOverlay)
+			.Visibility_Lambda([this]() { return ShowIf(Film() >= 0.f, EVisibility::Visible); })
+			+ SOverlay::Slot()[Fade(Bridge, Part(Film_::BridgeFrom, Film_::BridgeTo, 0.5f))]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Fade(Image(TEXT("Logo"), 820.f, 246.f), Part(Film_::TitleFrom, Film_::End, 0.7f))]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					Fade(Label(LOCTEXT("Tagline", "BEYOND THE STARS. BEYOND THE KNOWN."), Title(17.f), Palette().Silver), Part(Film_::TitleFrom + 1.2f, Film_::End, 0.7f))
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, U(70.f), 0.f, 0.f)
+				[
+					Fade(Label(LOCTEXT("Studio", "POWERED BY ASPECT STUDIOS"), Title(22.f), Palette().Gold), Part(Film_::StudioFrom, Film_::End, 0.8f))
+				]
+			]
+			// Black at the start, between scenes and at the end.
+			+ SOverlay::Slot()
+			[
+				SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+				[
+					Fade(Solid(FLinearColor::Black), [this]()
+					{
+						const float T = Film();
+						const float Cut = FMath::Max(1.f - FMath::Abs(T - Film_::BridgeFrom) / 0.4f, 1.f - FMath::Abs(T - Film_::BridgeTo) / 0.4f);
+						return FMath::Clamp(FMath::Max3(1.f - T / 1.4f, Cut, 1.f - (Film_::End - T) / 0.6f), 0.f, 1.f);
+					})
+				]
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(U(28.f), U(12.f))
+			[
+				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Game.IsValid() && Game->CanSkipOpening()); })
+				[
+					TextButton(LOCTEXT("SkipOpening", "SKIP"), TEXT("Button"), 120.f, 52.f, 16.f, [this]() { Game->SkipOpening(); })
+				]
 			];
 	}
 
@@ -577,8 +674,12 @@ private:
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, U(8.f), 0.f, U(12.f))
 				[
-					Label([Won]()
+					Label([this, Won]()
 					{
+						if (Won() && Get()->GetMission().Number == 6)
+						{
+							return LOCTEXT("ChapterDone", "Chapter one is complete. The gates are open.");
+						}
 						return Won() ? LOCTEXT("WonNote", "Points are saved. Spend them in the hangar.")
 							: LOCTEXT("LostNote", "You keep half of the points from this attempt, and everything you own.");
 					}, Light(17.f), Palette().White)
@@ -606,6 +707,7 @@ private:
 	TSharedPtr<SVBTouchArea> Stick, Fire, Missile, Shield, Special;
 	FSide Left, Right;
 	TSharedPtr<SHorizontalBox> ControlRow;
+	std::vector<vb::DialogueLine> FilmLines;
 	std::string ShownText;
 	vb::EStage ShownStage = vb::EStage::Defeat;
 };
@@ -617,6 +719,14 @@ TSharedRef<SWidget> UVBHudWidget::RebuildWidget()
 
 	const UWorld* World = GetWorld();
 	AVBGameMode* Game = World ? World->GetAuthGameMode<AVBGameMode>() : nullptr;
+	const TWeakObjectPtr<AVBGameMode> Weak(Game);
+	SoundHook() = [Weak](FName Name)
+	{
+		if (Weak.IsValid() && Weak->GetSounds())
+		{
+			Weak->GetSounds()->Play(Name, 0.8f, 0.02f);
+		}
+	};
 	return SAssignNew(Hud, SVBHud).Game(TWeakObjectPtr<AVBGameMode>(Game));
 }
 
