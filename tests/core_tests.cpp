@@ -4,6 +4,7 @@
 #include "../Source/Voidbreaker/Core/VBCamera.h"
 #include "../Source/Voidbreaker/Core/VBJson.h"
 #include "../Source/Voidbreaker/Core/VBMeshes.h"
+#include "../Source/Voidbreaker/Core/VBProfile.h"
 
 #include <cstdio>
 #include <fstream>
@@ -28,11 +29,12 @@ static bool ReadFile(const std::string& Name, std::string& Out)
 	return File.good();
 }
 
-static vb::Mission NewMission(uint32_t Seed = 7)
+static vb::Mission NewMission(uint32_t Seed = 7, const vb::Loadout* Gear = nullptr)
 {
+	const vb::Loadout Starter{ Data.Ships[0], Data.Weapons[0] };
 	vb::Mission M;
 	std::string Error;
-	EXPECT(M.Start(Data, 1, "Vanguard", true, Seed, Error));
+	EXPECT(M.Start(Data, 1, Gear ? *Gear : Starter, true, Seed, Error));
 	return M;
 }
 
@@ -47,9 +49,9 @@ struct Run
 	int Kills = 0, Spawned = 0, Score = 0;
 };
 
-static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&)>& Each = nullptr)
+static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&)>& Each = nullptr, const vb::Loadout* Gear = nullptr, vb::Mission* Result = nullptr)
 {
-	vb::Mission M = NewMission(Seed);
+	vb::Mission M = NewMission(Seed, Gear);
 	Run R;
 	bool BossWasActive = false;
 	for (int i = 0; i < 60 * 60 * 15 && !M.Finished(); ++i)
@@ -77,6 +79,10 @@ static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&
 	R.Kills = M.GetKills();
 	R.Spawned = M.GetSpawned();
 	R.Score = M.GetScore();
+	if (Result)
+	{
+		*Result = M;
+	}
 	return R;
 }
 
@@ -126,14 +132,14 @@ static void TestUnbuiltMissionsRefuse()
 	{
 		vb::Mission M;
 		std::string Error;
-		EXPECT(!M.Start(Data, Number, "Vanguard", true, 1, Error) && !Error.empty());
+		EXPECT(!M.Start(Data, Number, { Data.Ships[0], Data.Weapons[0] }, true, 1, Error) && !Error.empty());
 	}
 }
 
 static void TestDialogueFlow()
 {
 	vb::Mission M = NewMission();
-	EXPECT(M.InDialogue() && M.CurrentLine() && M.CurrentLine()->Speaker == "MICHELLE");
+	EXPECT(M.InDialogue() && M.CurrentLine() && M.CurrentLine()->Speaker == "MRS. MICHELLE");
 	M.Advance(1.f, {});
 	EXPECT(M.GetEnemies().empty()); // Nothing moves while the player reads.
 	M.NextLine();
@@ -227,7 +233,7 @@ static void TestDefeatAndRestart()
 	Bot B;
 	for (int i = 0; i < 3000; ++i) { if (M.InDialogue()) { M.NextLine(); } else { M.Advance(vb::StepSeconds, B.Think(M)); } }
 	std::string Error;
-	EXPECT(M.Start(Data, 1, "Vanguard", true, 3, Error)); // Restart leaves nothing behind.
+	EXPECT(M.Start(Data, 1, M.GetLoadout(), true, 3, Error)); // Restart leaves nothing behind.
 	EXPECT(M.GetWave() == 0 && M.GetScore() == 0 && M.GetEnemies().empty() && M.GetBullets().empty() && M.GetPlayer().Hull == 100.f);
 }
 
@@ -285,6 +291,73 @@ static void TestBalance()
 	EXPECT(Wins >= Games * 8 / 10);  // The first mission teaches, so a careful player should usually win.
 	EXPECT(StillWins <= Games / 2);  // But dodging has to matter.
 	EXPECT(BossSeconds / N >= 35.f && BossSeconds / N <= 120.f);
+}
+
+static void TestBuying()
+{
+	vb::Profile P(Data);
+	const vb::ShipData &Phantom = Data.Ships[1], &Nova = Data.Ships[2];
+	EXPECT(P.GetPoints() == 0 && P.GetShip().Name == "Vanguard" && P.NextMission() == 1);
+	EXPECT(P.CheckShip(Phantom) == vb::EBuy::NeedMission && !P.BuyShip("Phantom") && !P.SelectShip("Phantom") && !P.BuyShip("Nothing"));
+	EXPECT(P.CheckUpgrade(Data.Upgrades[0]) == vb::EBuy::NeedPoints && !P.BuyUpgrade("LaserDamage") && P.GetPoints() == 0);
+
+	// Earn points by really playing.
+	int Expected = 0;
+	for (uint32_t Seed = 1; Seed <= 2; ++Seed)
+	{
+		vb::Mission Result;
+		const vb::Loadout Gear = P.GetLoadout();
+		Expected += Play(Seed, Bot(), nullptr, &Gear, &Result).Payout.Total;
+		P.Finish(Result);
+	}
+	EXPECT(P.GetPoints() == Expected && P.GetCleared() == 1 && P.GetBestScore(1) > 0);
+	EXPECT(P.NextMission() == 1); // Mission 2 is unlocked, but it is not built yet.
+	EXPECT(P.CheckShip(Nova) == vb::EBuy::NeedMission);
+
+	EXPECT(P.CheckShip(Phantom) == vb::EBuy::Ready && P.BuyShip("Phantom") && P.GetShip().Name == "Phantom");
+	EXPECT(P.GetPoints() == Expected - Phantom.Price && !P.BuyShip("Phantom"));
+	const float Before = P.GetLoadout().Ship.Damage;
+	EXPECT(P.BuyUpgrade("LaserDamage") && P.GetUpgradeLevel("LaserDamage") == 1);
+	EXPECT(std::fabs(P.GetLoadout().Ship.Damage - Before * 1.08f) < 0.01f && P.GetPoints() == Expected - Phantom.Price - 800);
+	EXPECT(P.SelectShip("Vanguard") && P.GetLoadout().Ship.Damage > Data.Ships[0].Damage); // Upgrades follow the player.
+	while (P.BuyUpgrade("Speed")) {}
+	EXPECT(P.GetPoints() >= 0);
+}
+
+static void TestSaving()
+{
+	vb::Profile P(Data);
+	vb::Mission Result;
+	Play(4, Bot(), nullptr, nullptr, &Result);
+	P.Finish(Result);
+	P.BuyWeapon("Spread");
+	P.BuyUpgrade("Armour");
+	P.LeftHanded = true;
+	const std::string Text = P.Save();
+
+	vb::Profile Q(Data);
+	EXPECT(Q.Load(Text) && Q.Save() == Text);
+	EXPECT(Q.GetWeapon().Name == "Spread" && Q.GetUpgradeLevel("Armour") == 1 && Q.LeftHanded && Q.GetCleared() == 1);
+
+	// A damaged or edited file is refused, and what was loaded before stays.
+	std::string Edited = Text;
+	Edited.replace(Edited.find("\"Points\": ") + 10, 1, "9");
+	for (const std::string& Bad : { std::string(), std::string("hello"), Text.substr(0, Text.size() / 2), Edited })
+	{
+		EXPECT(!Q.Load(Bad) && Q.Save() == Text);
+	}
+}
+
+static void TestSpreadCannon()
+{
+	const vb::Loadout Gear{ Data.Ships[0], *Data.FindWeapon("Spread") };
+	vb::Mission M = NewMission(7, &Gear);
+	SkipToCombat(M);
+	vb::Input Fire;
+	Fire.Fire = true;
+	M.Advance(vb::StepSeconds, Fire);
+	EXPECT(M.GetBullets().size() == 3);
+	EXPECT(Play(5, Bot(), nullptr, &Gear).End == vb::EStage::Victory);
 }
 
 static void TestCameraFraming()
@@ -350,6 +423,9 @@ int main(int Count, char** Arguments)
 		{ "Same at any refresh rate", TestSameAtAnyRefreshRate },
 		{ "Defeat and restart", TestDefeatAndRestart },
 		{ "Limits and repeatability", TestInvariantsAndReplay },
+		{ "Buying and upgrading", TestBuying },
+		{ "Saving and loading", TestSaving },
+		{ "Spread cannon", TestSpreadCannon },
 		{ "Camera framing", TestCameraFraming },
 		{ "Models", TestModels },
 		{ "Balance", TestBalance },

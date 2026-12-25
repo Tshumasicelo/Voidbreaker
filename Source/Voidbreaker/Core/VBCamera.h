@@ -26,7 +26,7 @@ struct ScreenPoint
 inline CameraView FollowCamera(Vec2 Ship, const CombatData& Combat, float Aspect)
 {
 	CameraView View;
-	View.X = Ship.X * 0.8f;
+	View.X = Ship.X * 0.92f; // Keeps the ship clear of the thumb controls.
 	// Follow less when the ship moves forward, so moving forward is visible on screen.
 	const float Home = -Combat.FieldHalfHeight * 0.6f;
 	View.Y = Home - 330.f + (Ship.Y - Home) * 0.55f;

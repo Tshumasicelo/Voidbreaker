@@ -54,12 +54,12 @@ Colours sampled from the images: panels `#12181e` `#1a242e` `#294557`, interface
 | # | Conflict | Working decision |
 |---|---|---|
 | 1 | The brief wants 3D top-down and no behind-the-ship view. Image 4 looks from behind and above | **Decided by the owner: match image 4.** The camera is low, behind and above the ship, and follows it |
-| 2 | **Michelle** is an "AI Assistant" in the brief, but a human co-pilot in image 1 | **Needs the owner's answer.** Her look follows the image and the dialogue works either way |
+| 2 | **Michelle** is an "AI Assistant" in the brief, but a human co-pilot in image 1 | **Decided by the owner:** she is Mrs. Michelle, as pictured. She is the co-pilot who runs the radar and tactical systems |
 | 3 | Ship names differ: Pure Apex, Stealth Striker, Heavy Assault, Alien Hybrid, Voidbreaker Exotic | Brief's names, on the image designs in the same order |
 | 4 | Image 3 calls a grey gunship "VB-04 APEX". In image 2, Apex is the white ship 01 and 04 is the alien ship | Image 2 is the authority for ship designs |
 | 5 | Image 4 is "Stage 04 - Deep Void" with the Abyssal Dreadnought. The brief's mission 4 is the Iron Dominion under Kraevon | The battleship from image 4 is Varkon's flagship in mission 1, so the first mission matches the picture. Zerath fights in a larger living version of it in mission 5 |
 | 6 | Image 3 has gems, coins, energy and a Store. The brief has one points currency | One currency, no Store, no energy limit |
 | 7 | Image 3 shows a pilot level (LVL 24). The brief has none | Left out |
 | 8 | Title is one word in the images and two in the brief | "VOID BREAKER", as the brief states |
-| 9 | Name plate says "Mrs. Michelle". The brief says "Michelle" | "MICHELLE" |
+| 9 | Name plate says "Mrs. Michelle". The brief says "Michelle" | "MRS. MICHELLE" on screen. The Captain calls her Michelle |
 | 10 | Stat bars in image 3 do not match their numbers | Bars are drawn from the real values |

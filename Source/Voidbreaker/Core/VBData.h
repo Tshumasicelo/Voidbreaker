@@ -9,9 +9,24 @@ namespace vb
 {
 struct ShipData
 {
-	std::string Name, DisplayName;
+	std::string Name, DisplayName, Role;
+	int Tier = 1, Price = 0, UnlockMission = 0;
 	float Hull = 0, Shield = 0, Speed = 0, Damage = 0, FireRate = 0;
 	int Missiles = 0;
+};
+
+struct WeaponData
+{
+	std::string Name, DisplayName;
+	int Shots = 0, MinShipTier = 1, Price = 0, UnlockMission = 0;
+	float DamagePerShot = 0;
+};
+
+struct UpgradeData
+{
+	std::string Name, DisplayName, Stat;
+	float BonusPerLevel = 0;
+	std::vector<int> Costs; // One per level.
 };
 
 struct EnemyData
@@ -93,6 +108,8 @@ struct EconomyData
 struct GameData
 {
 	std::vector<ShipData> Ships;
+	std::vector<WeaponData> Weapons;
+	std::vector<UpgradeData> Upgrades;
 	std::vector<EnemyData> Enemies;
 	std::vector<BossData> Bosses;
 	std::vector<PickupData> Pickups;
@@ -106,6 +123,7 @@ struct GameData
 	bool Load(const FileReader& ReadFile, std::string& Error);
 
 	const ShipData* FindShip(const std::string& Name) const;
+	const WeaponData* FindWeapon(const std::string& Name) const;
 	const BossData* FindBoss(const std::string& Name) const;
 	const MissionData* FindMission(int Number) const;
 	int FindEnemy(const std::string& Name) const; // Index, or -1.

@@ -43,9 +43,9 @@ void AVBPlayerController::PlayerTick(float DeltaTime)
 	const bool bConfirm = WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter);
 	if (Mission->Finished())
 	{
-		if (bConfirm || WasInputKeyJustPressed(EKeys::R))
+		if (bConfirm)
 		{
-			Game->RestartMission();
+			Game->OpenHangar();
 		}
 	}
 	else if (Mission->InDialogue())

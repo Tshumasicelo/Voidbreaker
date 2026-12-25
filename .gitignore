@@ -23,3 +23,7 @@ Thumbs.db
 
 # Generated per machine by the editor's MCP server
 .mcp.json
+
+# Pictures of real people. Kept out while the repository is public.
+Content/Art/People/*
+!Content/Art/People/README.txt

@@ -71,47 +71,66 @@ void EraseDead(std::vector<T>& Items)
 }
 }
 
-bool Mission::Start(const GameData& InData, int MissionNumber, const std::string& ShipName, bool FirstClear, uint32_t Seed, std::string& Error)
+bool Mission::IsPlayable(const GameData& InData, int MissionNumber, std::string* Reason)
 {
-	const MissionData* FoundMission = InData.FindMission(MissionNumber);
-	const ShipData* FoundShip = InData.FindShip(ShipName);
-	if (!FoundMission || !FoundShip)
+	const auto Fail = [&](const std::string& Why)
 	{
-		Error = "unknown mission or ship";
+		if (Reason)
+		{
+			*Reason = Why;
+		}
 		return false;
-	}
-	const BossData* FoundBoss = InData.FindBoss(FoundMission->Boss);
-	if (!FoundBoss || FoundBoss->Radius <= 0.f || !FoundMission->MiniBoss.empty())
+	};
+	const MissionData* Found = InData.FindMission(MissionNumber);
+	if (!Found)
 	{
-		Error = "mission " + std::to_string(MissionNumber) + " has bosses that are not built yet";
-		return false;
+		return Fail("unknown mission");
 	}
-	for (const WaveData& WaveInfo : FoundMission->Waves)
+	const BossData* FoundBoss = InData.FindBoss(Found->Boss);
+	if (!FoundBoss || FoundBoss->Radius <= 0.f || !Found->MiniBoss.empty())
+	{
+		return Fail("mission " + std::to_string(MissionNumber) + " has bosses that are not built yet");
+	}
+	for (const WaveData& WaveInfo : Found->Waves)
 	{
 		for (const UnitData& Unit : WaveInfo.Units)
 		{
 			if (!IsBuilt(Unit.Enemy))
 			{
-				Error = "enemy not built yet: " + Unit.Enemy;
-				return false;
+				return Fail("enemy not built yet: " + Unit.Enemy);
 			}
 		}
 	}
+	return true;
+}
+
+bool Mission::Start(const GameData& InData, int MissionNumber, const Loadout& InLoadout, bool FirstClear, uint32_t Seed, std::string& Error)
+{
+	if (!IsPlayable(InData, MissionNumber, &Error))
+	{
+		return false;
+	}
+	if (InLoadout.Ship.Hull <= 0.f || InLoadout.Ship.FireRate <= 0.f || InLoadout.Weapon.Shots < 1)
+	{
+		Error = "the ship or weapon has no data";
+		return false;
+	}
+	const Loadout Chosen = InLoadout; // It may belong to this mission, which is about to be cleared.
 
 	*this = Mission();
 	Data = &InData;
-	Info = FoundMission;
-	ShipInfo = FoundShip;
+	Info = InData.FindMission(MissionNumber);
+	Gear = Chosen;
 	IsFirstClear = FirstClear;
 	RandomState = Seed ? Seed : 1u;
 	CombatLines = InData.Scene(MissionNumber, "Combat");
 
-	Ship.MaxHull = Ship.Hull = FoundShip->Hull;
-	Ship.MaxShield = Ship.Shield = FoundShip->Shield;
-	Ship.MaxMissiles = Ship.Missiles = FoundShip->Missiles;
+	Ship.MaxHull = Ship.Hull = Chosen.Ship.Hull;
+	Ship.MaxShield = Ship.Shield = Chosen.Ship.Shield;
+	Ship.MaxMissiles = Ship.Missiles = Chosen.Ship.Missiles;
 	Ship.Pos = Ship.Prev = { 0.f, -InData.Combat.FieldHalfHeight * 0.6f };
-	Commander.Data = FoundBoss;
-	Commander.MaxHealth = Commander.Health = FoundBoss->Health;
+	Commander.Data = InData.FindBoss(Info->Boss);
+	Commander.MaxHealth = Commander.Health = Commander.Data->Health;
 
 	Enter(EStage::Intro);
 	return true;
@@ -384,7 +403,7 @@ void Mission::StepPlayer(const Input& In)
 		Move.X /= Length;
 		Move.Y /= Length;
 	}
-	const float Speed = ShipInfo->Speed * Ship.Value(EPickupEffect::SpeedMultiplier, 1.f);
+	const float Speed = Gear.Ship.Speed * Ship.Value(EPickupEffect::SpeedMultiplier, 1.f);
 	const float Blend = 1.f - std::exp(-C.PlayerResponse * StepSeconds);
 	Ship.Velocity.X += (Move.X * Speed - Ship.Velocity.X) * Blend;
 	Ship.Velocity.Y += (Move.Y * Speed - Ship.Velocity.Y) * Blend;
@@ -399,7 +418,7 @@ void Mission::StepPlayer(const Input& In)
 		while (Ship.FireCooldown <= 0.f)
 		{
 			FireLaser();
-			Ship.FireCooldown += 1.f / (ShipInfo->FireRate * Ship.Value(EPickupEffect::FireRateMultiplier, 1.f));
+			Ship.FireCooldown += 1.f / (Gear.Ship.FireRate * Ship.Value(EPickupEffect::FireRateMultiplier, 1.f));
 		}
 	}
 	Ship.FireCooldown = std::max(0.f, Ship.FireCooldown);
@@ -431,7 +450,7 @@ void Mission::StepPlayer(const Input& In)
 		for (int i = 0; i < Shots; ++i)
 		{
 			const float Part = static_cast<float>(i) / static_cast<float>(Shots - 1) - 0.5f;
-			AddBullet(EShot::Laser, Ship.Pos, Aim(Part * C.BarrageArcDegrees, C.BulletSpeed), ShipInfo->Damage, C.BulletRadius);
+			AddBullet(EShot::Laser, Ship.Pos, Aim(Part * C.BarrageArcDegrees, C.BulletSpeed), Gear.Ship.Damage, C.BulletRadius);
 		}
 		Emit(EEvent::PlayerShot, Ship.Pos);
 	}
@@ -440,8 +459,8 @@ void Mission::StepPlayer(const Input& In)
 void Mission::FireLaser()
 {
 	const CombatData& C = Data->Combat;
-	const float Damage = ShipInfo->Damage * Ship.Value(EPickupEffect::DamageMultiplier, 1.f);
-	const int Extra = static_cast<int>(Ship.Value(EPickupEffect::ExtraShots, 0.f));
+	const float Damage = Gear.Ship.Damage * Gear.Weapon.DamagePerShot * Ship.Value(EPickupEffect::DamageMultiplier, 1.f);
+	const int Extra = Gear.Weapon.Shots - 1 + static_cast<int>(Ship.Value(EPickupEffect::ExtraShots, 0.f));
 	const Vec2 Muzzle{ Ship.Pos.X, Ship.Pos.Y + 22.f };
 	for (int i = 0; i <= Extra; ++i)
 	{

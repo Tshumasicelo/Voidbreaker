@@ -19,6 +19,13 @@ struct Vec2
 	float X = 0, Y = 0;
 };
 
+// What the player takes into a mission: a ship with its upgrades applied, and a gun.
+struct Loadout
+{
+	ShipData Ship;
+	WeaponData Weapon;
+};
+
 struct Input
 {
 	Vec2 Move; // Each axis from -1 to 1.
@@ -114,8 +121,11 @@ struct Payout
 class Mission
 {
 public:
-	// GameData must outlive the mission. Fails if the mission uses anything that is not built yet.
-	bool Start(const GameData& InData, int MissionNumber, const std::string& ShipName, bool FirstClear, uint32_t Seed, std::string& Error);
+	// True if every enemy and boss in the mission has been built.
+	static bool IsPlayable(const GameData& InData, int MissionNumber, std::string* Reason = nullptr);
+
+	// GameData must outlive the mission. Fails if the mission is not playable yet.
+	bool Start(const GameData& InData, int MissionNumber, const Loadout& InLoadout, bool FirstClear, uint32_t Seed, std::string& Error);
 
 	void Advance(float RealSeconds, const Input& In);
 
@@ -132,6 +142,7 @@ public:
 
 	const GameData& GetData() const { return *Data; }
 	const MissionData& GetMission() const { return *Info; }
+	const Loadout& GetLoadout() const { return Gear; }
 	const Player& GetPlayer() const { return Ship; }
 	const Boss& GetBoss() const { return Commander; }
 	const std::vector<Enemy>& GetEnemies() const { return Enemies; }
@@ -172,7 +183,7 @@ private:
 
 	const GameData* Data = nullptr;
 	const MissionData* Info = nullptr;
-	const ShipData* ShipInfo = nullptr;
+	Loadout Gear;
 
 	EStage Stage = EStage::Intro;
 	std::vector<DialogueLine> Lines, CombatLines;

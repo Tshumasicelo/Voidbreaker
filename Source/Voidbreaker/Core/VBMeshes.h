@@ -26,6 +26,8 @@ enum class ESurface : uint8_t
 	Glow,  // Solid light, such as an engine core.
 	Flame, // See-through light that fades from V = 0 to V = 1.
 	Sky,
+	Planet,
+	Rock,
 };
 
 // The part of a model that shares one surface and colour. Every three points make a triangle.
@@ -39,7 +41,7 @@ struct MeshSection
 
 using Mesh = std::vector<MeshSection>;
 
-enum class EModel { Vanguard, Scout, Fighter, Bulwark, Dreadnought, Missile, Beam, Asteroid, Planet, Sky, Count };
+enum class EModel { Vanguard, Phantom, Nova, Eclipse, Aetherion, Scout, Fighter, Bulwark, Dreadnought, Missile, Beam, Asteroid, Planet, Sky, Hangar, Count };
 
 Mesh BuildModel(EModel Model);
 }

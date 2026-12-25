@@ -12,6 +12,9 @@ import unreal
 FOLDER = "/Game/Generated"
 ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Art")
 
+# Folders of interface pictures. Every file in them is imported under the same name.
+PICTURES = ("UI", "People")
+
 lib = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
 
@@ -19,7 +22,7 @@ assets = unreal.EditorAssetLibrary
 TEXTURES = {
     "Hull_Colour": (True, False), "Hull_Normal": (False, True), "Hull_Lights": (True, False),
     "Alien_Colour": (True, False), "Alien_Normal": (False, True), "Alien_Lights": (True, False),
-    "Nebula": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False),
+    "Nebula": (True, False), "Earth": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False),
 }
 
 
@@ -44,6 +47,39 @@ def import_textures():
         texture.set_editor_property("srgb", is_colour)
         if is_normal:
             texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        assets.save_loaded_asset(texture)
+
+
+def missing_pictures():
+    found = []
+    for folder in PICTURES:
+        path = os.path.join(ART, folder)
+        for file in sorted(os.listdir(path)) if os.path.isdir(path) else []:
+            name, kind = os.path.splitext(file)
+            if kind in (".png", ".jpg") and not assets.does_asset_exist(f"{FOLDER}/{folder}/{name}"):
+                found.append((folder, name, os.path.join(path, file)))
+    return found
+
+
+def import_pictures(found):
+    tasks = []
+    for folder, name, path in found:
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", path)
+        task.set_editor_property("destination_path", f"{FOLDER}/{folder}")
+        task.set_editor_property("destination_name", name)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", False)
+        tasks.append(task)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for folder, name, _ in found:
+        texture = unreal.load_asset(f"{FOLDER}/{folder}/{name}")
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)
+        texture.set_editor_property("never_stream", True)
+        # Icons are drawn at many sizes, so they keep smaller copies. Frames and banners do not need them.
+        if not name.startswith(("Icon_", "Round")):
+            texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
         assets.save_loaded_asset(texture)
 
 
@@ -187,6 +223,16 @@ def build_shield(name):
     g.finish()
 
 
+def build_planet(name):
+    """A planet with a blue edge of air."""
+    g = Graph(name)
+    g.output(g.multiply(g.picture("Picture", "Earth"), g.constant(0.45), "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
+    g.output(g.constant(0.85), unreal.MaterialProperty.MP_ROUGHNESS)
+    air = g.multiply(g.edge(2.6), g.colour("Air"))
+    g.output(g.multiply(air, g.scalar("AirStrength", 1.4)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
 def build_sky(name):
     g = Graph(name, unlit=True, two_sided=True)
     g.output(g.multiply(g.picture("Picture", "Nebula"), g.scalar("Strength", 1.0), "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -195,16 +241,19 @@ def build_sky(name):
 
 MATERIALS = {
     "M_Hull": build_hull, "M_Glass": build_glass, "M_Glow": build_glow, "M_Flame": build_flame,
-    "M_Sprite": build_sprite, "M_Shield": build_shield, "M_Sky": build_sky,
+    "M_Sprite": build_sprite, "M_Shield": build_shield, "M_Sky": build_sky, "M_Planet": build_planet,
 }
 
 
 def build():
     missing = [name for name in MATERIALS if not assets.does_asset_exist(f"{FOLDER}/{name}")]
-    if not missing and all(assets.does_asset_exist(f"{FOLDER}/{name}") for name in TEXTURES):
+    pictures = missing_pictures()
+    if not missing and not pictures and all(assets.does_asset_exist(f"{FOLDER}/{name}") for name in TEXTURES):
         return
     unreal.log("Void Breaker: building textures and materials")
     import_textures()
+    if pictures:
+        import_pictures(pictures)
     for name in missing:
         try:
             MATERIALS[name](name)

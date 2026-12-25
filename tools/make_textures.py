@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Paints the textures in Content/Art. Run: python3 tools/make_textures.py (needs numpy and Pillow)."""
+"""Paints the textures in Content/Art. Needs numpy and Pillow.
+
+Run: python3 tools/make_textures.py            for everything
+     python3 tools/make_textures.py alien fire for some of them
+"""
+import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +61,7 @@ def panels(prefix, seed, size, smallest, light_colour, light_chance):
                 middle = int(y0 + h * cut)
                 plate(x0, y0, x1, middle, depth + 1), plate(x0, middle, x1, y1, depth + 1)
             return
-        shade[y0:y1, x0:x1] = rng.choice([0.7, 0.86, 0.92, 0.96, 1.0], p=[0.1, 0.18, 0.24, 0.24, 0.24])
+        shade[y0:y1, x0:x1] = rng.choice([0.62, 0.9, 0.94, 0.97, 1.0], p=[0.07, 0.15, 0.24, 0.27, 0.27])
         gap = 2
         for edge in (np.s_[y0:y0 + gap, x0:x1], np.s_[y0:y1, x0:x0 + gap]):
             height[edge], shade[edge] = 0, 0.28
@@ -92,6 +98,54 @@ def panels(prefix, seed, size, smallest, light_colour, light_chance):
     save(prefix + "_Lights.png", glow[..., None] * np.array(light_colour))
 
 
+def armour(prefix, seed, size, count, light_colour):
+    """Irregular overlapping plates, as on the battleship reference: colour, bumps, and light in some of the gaps."""
+    rng = np.random.default_rng(seed)
+    points, stretch = rng.random((count, 2)), np.array([1.0, 1.9])  # Long plates that run along the hull.
+    axis = (np.arange(size) + 0.5) / size
+    wobble = (noise((size, size), 1.7, seed + 5) - 0.5) * 0.016
+    first, second = np.full((size, size), 9.0), np.full((size, size), 9.0)
+    owner = np.zeros((size, size), int)
+    for index, (px, py) in enumerate(points):
+        dx, dy = np.abs(axis - px), np.abs(axis - py)
+        dx, dy = np.minimum(dx, 1 - dx) * stretch[0], np.minimum(dy, 1 - dy) * stretch[1]
+        # Mixing two distance rules gives straight, angular edges.
+        gap = 0.55 * (dx[None, :] + dy[:, None]) + 0.45 * np.maximum(dx[None, :], dy[:, None] * 1.1) + wobble
+        closer = gap < first
+        second = np.where(closer, first, np.minimum(second, gap))
+        first, owner = np.where(closer, gap, first), np.where(closer, index, owner)
+    edge = second - first
+    seam = 1 - smooth(0.0016, 0.0052, edge)
+    bevel = smooth(0.003, 0.022, edge)
+    dirt, scratch = noise((size, size), 1.5, seed + 1), noise((size, size), 0.7, seed + 2)
+    shade = rng.uniform(0.74, 1.0, count)[owner] * (0.84 + 0.16 * bevel)
+    shade *= 0.74 + 0.26 * smooth(0.2, 0.75, dirt)
+    shade += 0.14 * smooth(0.8, 0.98, scratch) * smooth(0.004, 0.012, edge) * (1 - smooth(0.012, 0.03, edge))  # Worn edges.
+    shade *= 1 - 0.62 * seam
+    save(prefix + "_Colour.png", np.repeat(shade[..., None], 3, -1))
+    save(prefix + "_Normal.png", normals(bevel * 3 + rng.uniform(0, 1.5, count)[owner] + dirt * 0.8, 0.6))
+    lit = (rng.random(count) < 0.10)[owner] * smooth(0.5, 0.62, noise((size, size), 1.4, seed + 3))
+    core = 1 - smooth(0.0012, 0.0034, edge)
+    halo = np.exp(-edge / 0.006) * 0.3
+    save(prefix + "_Lights.png", ((core + halo) * lit)[..., None] * np.array(light_colour))
+
+
+def earth():
+    """The home planet, seen from the hangar window and in the first mission."""
+    shape = (1024, 2048)
+    land = noise(shape, 1.85, 41) * 0.75 + noise(shape, 1.3, 42) * 0.25
+    ground, dry = smooth(0.52, 0.56, land), noise(shape, 1.5, 43)
+    latitude = np.abs(np.linspace(-1, 1, shape[0]))[:, None]
+    sea = np.array([0.02, 0.10, 0.28]) + smooth(0.40, 0.53, land)[..., None] * np.array([0.02, 0.13, 0.17])
+    soil = np.array([0.10, 0.19, 0.09]) * (1 - dry[..., None]) + np.array([0.38, 0.30, 0.18]) * dry[..., None]
+    image = sea * (1 - ground[..., None]) + soil * ground[..., None]
+    ice = smooth(0.80, 0.88, latitude + (land - 0.5) * 0.2)[..., None]
+    image = image * (1 - ice) + 0.86 * ice
+    swirl = noise(shape, 1.55, 44) * 0.6 + noise(shape, 1.15, 45) * 0.4
+    cloud = (smooth(0.50, 0.74, swirl) * 0.92)[..., None]
+    save("Earth.png", image * (1 - cloud) + np.array([0.90, 0.94, 1.0]) * cloud)
+
+
 def nebula():
     """The violet and blue sky from the combat reference, as a full 360 degree picture."""
     shape = (1024, 2048)
@@ -99,12 +153,12 @@ def nebula():
     cloud = smooth(0.38, 0.85, big * 0.6 + mid * 0.28 + fine * 0.12)
     second = smooth(0.46, 0.86, noise(shape, 1.95, 7) * 0.6 + noise(shape, 1.6, 8) * 0.4)
     dark = smooth(0.45, 0.8, noise(shape, 1.75, 9))
-    base = np.array([0.045, 0.043, 0.105])
+    base = np.array([0.020, 0.043, 0.102])
     image = np.ones(shape + (3,)) * base
-    image += cloud[..., None] * np.array([0.15, 0.085, 0.235])
-    image += (cloud ** 3)[..., None] * np.array([0.30, 0.10, 0.22])
-    image += second[..., None] * np.array([0.03, 0.11, 0.20])
-    image += (second ** 4 * fine)[..., None] * np.array([0.10, 0.34, 0.44])
+    image += cloud[..., None] * np.array([0.165, 0.090, 0.275])
+    image += (cloud ** 3)[..., None] * np.array([0.42, 0.12, 0.30])
+    image += second[..., None] * np.array([0.02, 0.13, 0.20])
+    image += (second ** 4 * fine)[..., None] * np.array([0.10, 0.46, 0.48])
     image *= (1 - 0.62 * dark)[..., None]
     rng = np.random.default_rng(5)
     for count, low, high, size in ((6500, 0.12, 0.5, 0), (420, 0.6, 1.0, 0), (45, 0.8, 1.1, 1)):
@@ -161,8 +215,18 @@ def energy():
     save("Energy.png", np.repeat((vein * (0.35 + 0.65 * noise(size, 1.6, 33)))[..., None], 3, -1))
 
 
+def hull():
+    panels("Hull", 4, 1024, 74, (0.35, 0.9, 1.0), 0.0)
+
+
+def alien():
+    armour("Alien", 11, 1024, 130, (1.0, 0.42, 0.12))
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    panels("Hull", 4, 1024, 62, (0.35, 0.9, 1.0), 0.0)
-    panels("Alien", 11, 1024, 40, (1.0, 0.42, 0.12), 0.10)
-    nebula(), fire(), flare(), energy()
+    jobs = {job.__name__: job for job in (hull, alien, earth, nebula, fire, flare, energy)}
+    chosen = [jobs[name] for name in sys.argv[1:]] or list(jobs.values())
+    with ProcessPoolExecutor() as pool:
+        for done in [pool.submit(job) for job in chosen]:
+            done.result()

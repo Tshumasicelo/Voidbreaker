@@ -15,6 +15,7 @@ class UMaterialInterface;
 class UMeshComponent;
 class UProceduralMeshComponent;
 class USkyLightComponent;
+class USpotLightComponent;
 class UStaticMesh;
 class UTexture;
 
@@ -46,6 +47,7 @@ public:
 	virtual void BeginPlay() override;
 
 	void Sync(const vb::Mission& Mission, float DeltaSeconds);
+	void SyncHangar(int32 ShipIndex, float DeltaSeconds);
 	void ResetEffects();
 
 	/** False until the editor has built the materials in Content/Generated. */
@@ -54,6 +56,10 @@ public:
 	/** Raise or lower this if the ships look too dark or too bright. */
 	UPROPERTY(EditAnywhere, Category = "Void Breaker")
 	float LightIntensity = 7.f;
+
+	/** The same for the hangar lamps. */
+	UPROPERTY(EditAnywhere, Category = "Void Breaker")
+	float HangarLightIntensity = 60.f;
 
 private:
 	/** Effects made from a simple shape and one of the generated materials. */
@@ -82,6 +88,9 @@ private:
 	void DrawShips(const vb::Mission& Mission, float Alpha);
 	void DrawShots(const vb::Mission& Mission, float Alpha);
 	void DrawBursts(float DeltaSeconds);
+	void BeginDraw(bool bInHangar);
+	void EndDraw();
+	float GetAspect() const;
 	void DrawBackground();
 	void UpdateCamera(const vb::Mission& Mission, float DeltaSeconds);
 
@@ -93,6 +102,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USkyLightComponent> SkyGlow;
+
+	/** Key, window and work lights. Only on in the hangar. */
+	UPROPERTY()
+	TArray<TObjectPtr<USpotLightComponent>> HangarLights;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> PlainMaterial;
@@ -125,6 +138,7 @@ private:
 	vb::Vec2 CameraFocus;
 	bool bCameraPlaced = false;
 	bool bHasMaterials = false;
+	bool bHangarLit = false;
 	float Shake = 0.f;
 	float Clock = 0.f;
 };

@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -72,6 +73,28 @@ AVBWorldView::AVBWorldView()
 	SkyGlow->SkyDistanceThreshold = 3000.f;
 	SkyGlow->SetIntensity(3.f);
 
+	const struct { const TCHAR* Name; FVector At, Toward; FLinearColor Colour; } Lamps[] = {
+		{ TEXT("KeyLamp"), FVector(-120.0, -120.0, 200.0), FVector::ZeroVector, FLinearColor(0.93f, 0.96f, 1.f) },
+		{ TEXT("WindowLamp"), FVector(250.0, 160.0, 120.0), FVector::ZeroVector, FLinearColor(0.25f, 0.55f, 1.f) },
+		{ TEXT("WorkLamp"), FVector(-170.0, 270.0, 70.0), FVector::ZeroVector, FLinearColor(1.f, 0.4f, 0.12f) },
+	};
+	for (const auto& Lamp : Lamps)
+	{
+		USpotLightComponent* Light = CreateDefaultSubobject<USpotLightComponent>(Lamp.Name);
+		Light->SetupAttachment(RootComponent);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetRelativeLocation(Lamp.At);
+		Light->SetRelativeRotation((Lamp.Toward - Lamp.At).Rotation());
+		Light->SetLightColor(Lamp.Colour);
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetAttenuationRadius(1400.f);
+		Light->SetInnerConeAngle(25.f);
+		Light->SetOuterConeAngle(48.f);
+		Light->SetCastShadows(HangarLights.IsEmpty()); // Only the key lamp, because shadows are costly on phones.
+		Light->SetVisibility(false);
+		HangarLights.Add(Light);
+	}
+
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -89,9 +112,16 @@ void AVBWorldView::BeginPlay()
 	Sun->SetIntensity(LightIntensity);
 
 	bHasMaterials = true;
-	for (const TCHAR* Name : { TEXT("M_Hull"), TEXT("M_Glass"), TEXT("M_Glow"), TEXT("M_Flame"), TEXT("M_Sprite"), TEXT("M_Shield"), TEXT("M_Sky") })
+	for (const TCHAR* Name : { TEXT("M_Hull"), TEXT("M_Glass"), TEXT("M_Glow"), TEXT("M_Flame"), TEXT("M_Sprite"), TEXT("M_Shield"), TEXT("M_Sky"), TEXT("M_Planet") })
 	{
 		bHasMaterials = bHasMaterials && LoadGenerated<UMaterialInterface>(Name) != nullptr;
+	}
+
+	// Each lamp has its own strength. The key lamp leads.
+	const float Shares[] = { 1.f, 0.45f, 0.35f };
+	for (int32 i = 0; i < HangarLights.Num(); ++i)
+	{
+		HangarLights[i]->SetIntensity(HangarLightIntensity * Shares[i]);
 	}
 
 	DrawBackground();
@@ -132,6 +162,18 @@ UMaterialInterface* AVBWorldView::GetModelMaterial(const vb::MeshSection& Sectio
 		Material->SetTextureParameterValue(TEXT("PanelLights"), LoadGenerated<UTexture>(TEXT("Alien_Lights")));
 		Material->SetScalarParameterValue(TEXT("Metallic"), 0.5f);
 		Material->SetScalarParameterValue(TEXT("Roughness"), 0.42f);
+		break;
+	case vb::ESurface::Rock:
+		Material = MakeMaterial(TEXT("M_Hull"), Colour);
+		Material->SetTextureParameterValue(TEXT("PanelColour"), LoadGenerated<UTexture>(TEXT("Alien_Colour")));
+		Material->SetTextureParameterValue(TEXT("PanelNormal"), LoadGenerated<UTexture>(TEXT("Alien_Normal")));
+		Material->SetScalarParameterValue(TEXT("LightStrength"), 0.f);
+		Material->SetScalarParameterValue(TEXT("Metallic"), 0.f);
+		Material->SetScalarParameterValue(TEXT("Roughness"), 0.92f);
+		break;
+	case vb::ESurface::Planet:
+		Material = MakeMaterial(TEXT("M_Planet"), Colour);
+		Material->SetVectorParameterValue(TEXT("Air"), FLinearColor(0.1f, 0.42f, 1.f));
 		break;
 	case vb::ESurface::Glass: Material = MakeMaterial(TEXT("M_Glass"), Colour); break;
 	case vb::ESurface::Glow: Material = MakeMaterial(TEXT("M_Glow"), Colour); break;
@@ -186,8 +228,8 @@ UMeshComponent* AVBWorldView::MakeEffect(EEffect Effect)
 	float Strength = 2.f;
 	switch (Effect)
 	{
-	case EEffect::LaserOuter: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(0.02f, 0.58f, 1.f); Strength = 5.f; break;
-	case EEffect::LaserCore: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(0.5f, 0.92f, 1.f); Strength = 7.f; break;
+	case EEffect::LaserOuter: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(0.02f, 0.58f, 1.f); Strength = 3.5f; break;
+	case EEffect::LaserCore: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(0.5f, 0.92f, 1.f); Strength = 4.5f; break;
 	case EEffect::OrbTrail: Shape = EShape::Beam; Material = TEXT("M_Flame"); Colour = FLinearColor(0.25f, 0.03f, 1.f); Strength = 5.f; break;
 	case EEffect::OrbCore: Shape = EShape::Ball; Material = TEXT("M_Glow"); Colour = FLinearColor(0.85f, 0.6f, 1.f); Strength = 3.f; break;
 	case EEffect::OrbFlare: Colour = FLinearColor(0.47f, 0.13f, 1.f); break;
@@ -267,13 +309,7 @@ void AVBWorldView::ResetEffects()
 void AVBWorldView::Sync(const vb::Mission& Mission, float DeltaSeconds)
 {
 	Clock += DeltaSeconds;
-	for (TArray<FVBPool>* Pools : { &ModelPools, &EffectPools })
-	{
-		for (FVBPool& Pool : *Pools)
-		{
-			Pool.Used = 0;
-		}
-	}
+	BeginDraw(false);
 
 	const float Alpha = Mission.InterpolationAlpha();
 	UpdateCamera(Mission, DeltaSeconds);
@@ -283,6 +319,59 @@ void AVBWorldView::Sync(const vb::Mission& Mission, float DeltaSeconds)
 	DrawShots(Mission, Alpha);
 	DrawBursts(DeltaSeconds);
 
+	// The home planet is close in the first mission and gone after that.
+	if (Mission.GetMission().Number == 1)
+	{
+		const FVector At = Camera->GetComponentLocation();
+		TakeModel(vb::EModel::Planet)->SetWorldTransform(FTransform(FRotator(70.f, -126.f, 0.f), FVector(At.X + 2750.0, At.Y * 0.7 - 1750.0, -2150.0), FVector(125.0)));
+	}
+	EndDraw();
+}
+
+void AVBWorldView::SyncHangar(int32 ShipIndex, float DeltaSeconds)
+{
+	Clock += DeltaSeconds;
+	BeginDraw(true);
+
+	Camera->SetWorldLocationAndRotation(FVector(-255.0, -20.0, 52.0), FRotator(-8.f, 0.f, 0.f));
+	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(26.f)) * GetAspect())));
+
+	TakeModel(vb::EModel::Sky)->SetWorldTransform(FTransform(FRotator(0.f, -137.f, 0.f), Camera->GetComponentLocation(), FVector(900.0)));
+	TakeModel(vb::EModel::Planet)->SetWorldTransform(FTransform(FRotator(28.f, -126.f + Clock * 0.4f, 0.f), FVector(2600.0, 330.0, -1130.0), FVector(150.0)));
+	TakeModel(vb::EModel::Hangar)->SetWorldTransform(FTransform::Identity);
+
+	// The ship hovers over its pad and turns slowly.
+	const vb::EModel Model = static_cast<vb::EModel>(static_cast<int32>(vb::EModel::Vanguard) + ShipIndex);
+	const FRotator Turn(FMath::Sin(Clock * 0.7f) * 0.8f, -146.f + Clock * 7.f, 0.f);
+	TakeModel(Model)->SetWorldTransform(FTransform(Turn, FVector(0.0, 0.0, 2.0 + FMath::Sin(Clock * 1.1f) * 1.6), FVector(1.5)));
+	EndDraw();
+}
+
+void AVBWorldView::BeginDraw(bool bInHangar)
+{
+	if (bHangarLit != bInHangar)
+	{
+		bHangarLit = bInHangar;
+		Sun->SetVisibility(!bInHangar);
+		SkyGlow->SetIntensity(bInHangar ? 0.8f : 3.f);
+		for (USpotLightComponent* Light : HangarLights)
+		{
+			Light->SetVisibility(bInHangar);
+		}
+		// Lamps and floor lights are much closer than the ones in space, so they need less glow.
+		Camera->PostProcessSettings.BloomIntensity = bInHangar ? 0.35f : 0.9f;
+	}
+	for (TArray<FVBPool>* Pools : { &ModelPools, &EffectPools })
+	{
+		for (FVBPool& Pool : *Pools)
+		{
+			Pool.Used = 0;
+		}
+	}
+}
+
+void AVBWorldView::EndDraw()
+{
 	for (TArray<FVBPool>* Pools : { &ModelPools, &EffectPools })
 	{
 		for (FVBPool& Pool : *Pools)
@@ -302,7 +391,9 @@ void AVBWorldView::DrawShips(const vb::Mission& Mission, float Alpha)
 		const vb::Player& Player = Mission.GetPlayer();
 		const FVector Pos = Smooth(Player, Alpha);
 		const float Turn = FMath::Clamp(Player.Velocity.X / 270.f, -1.4f, 1.4f);
-		TakeModel(vb::EModel::Vanguard)->SetWorldTransform(FTransform(FRotator(0.f, Turn * 7.f, Turn * 34.f), Pos));
+		// Ship models are listed in the same order as the tiers.
+		const vb::EModel Model = static_cast<vb::EModel>(static_cast<int32>(vb::EModel::Vanguard) + Mission.GetLoadout().Ship.Tier - 1);
+		TakeModel(Model)->SetWorldTransform(FTransform(FRotator(0.f, Turn * 7.f, Turn * 34.f), Pos));
 
 		if (Player.ShieldActive > 0.f || Player.Has(vb::EPickupEffect::Invulnerable))
 		{
@@ -365,7 +456,7 @@ void AVBWorldView::DrawShots(const vb::Mission& Mission, float Alpha)
 			break;
 		case vb::EShot::Enemy:
 			AddBeam(EEffect::OrbTrail, Pos, Rotation, 13.f, 95.f);
-			AddFlare(EEffect::OrbFlare, Pos, 46.f);
+			AddFlare(EEffect::OrbFlare, Pos, 38.f);
 			TakeEffect(EEffect::OrbCore)->SetWorldTransform(FTransform(FRotator::ZeroRotator, Pos, FVector(0.092)));
 			break;
 		}
@@ -395,8 +486,8 @@ void AVBWorldView::ReadEvents(const vb::Mission& Mission)
 		switch (Event.Type)
 		{
 		case vb::EEvent::PlayerShot:
-			AddBurst(EEffect::MuzzleFlare, Pos + FVector(0.0, -9.0, 0.0), 0.07f, 44.f);
-			AddBurst(EEffect::MuzzleFlare, Pos + FVector(0.0, 9.0, 0.0), 0.07f, 44.f);
+			AddBurst(EEffect::MuzzleFlare, Pos + FVector(0.0, -9.0, 0.0), 0.07f, 26.f);
+			AddBurst(EEffect::MuzzleFlare, Pos + FVector(0.0, 9.0, 0.0), 0.07f, 26.f);
 			break;
 		case vb::EEvent::Hit:
 		{
@@ -491,15 +582,18 @@ void AVBWorldView::DrawBackground()
 	}
 }
 
-void AVBWorldView::UpdateCamera(const vb::Mission& Mission, float DeltaSeconds)
+float AVBWorldView::GetAspect() const
 {
 	FVector2D Size(16.0, 9.0);
 	if (GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->GetViewportSize(Size);
 	}
-	const float Aspect = Size.Y > 0.0 ? static_cast<float>(Size.X / Size.Y) : 16.f / 9.f;
+	return Size.Y > 0.0 ? static_cast<float>(Size.X / Size.Y) : 16.f / 9.f;
+}
 
+void AVBWorldView::UpdateCamera(const vb::Mission& Mission, float DeltaSeconds)
+{
 	// Trail slightly behind the ship, so quick moves can be felt.
 	const vb::Vec2 Target = Mission.GetPlayer().Pos;
 	const float Blend = bCameraPlaced ? 1.f - FMath::Exp(-9.f * DeltaSeconds) : 1.f;
@@ -507,7 +601,7 @@ void AVBWorldView::UpdateCamera(const vb::Mission& Mission, float DeltaSeconds)
 	CameraFocus.Y += (Target.Y - CameraFocus.Y) * Blend;
 	bCameraPlaced = true;
 
-	const vb::CameraView View = vb::FollowCamera(CameraFocus, Mission.GetData().Combat, Aspect);
+	const vb::CameraView View = vb::FollowCamera(CameraFocus, Mission.GetData().Combat, GetAspect());
 	Shake = FMath::Max(0.f, Shake - DeltaSeconds * 1.8f);
 	const float Strength = Shake * Shake * 8.f;
 	const FVector Offset(0.f, FMath::Sin(Clock * 71.f) * Strength, FMath::Sin(Clock * 53.f) * Strength);

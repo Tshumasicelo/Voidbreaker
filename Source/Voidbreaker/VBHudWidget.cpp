@@ -1,156 +1,37 @@
 #include "VBHudWidget.h"
 
 #include "VBGameMode.h"
+#include "VBMenu.h"
+#include "VBStyle.h"
+#include "VBTouchArea.h"
 
-#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "Styling/CoreStyle.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SSafeZone.h"
 #include "Widgets/SBoxPanel.h"
-#include "Widgets/SCompoundWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "VoidBreaker"
 
+using namespace VBStyle;
+
 namespace
 {
-// Colours sampled from the reference images. See docs/01-inspection.md.
-FLinearColor FromHex(const TCHAR* Hex, float Alpha = 1.f)
+const FName CaptainName(TEXT("CAPTAIN ASPECT")), MichelleName(TEXT("MRS. MICHELLE"));
+
+FName SpeakerName(const vb::DialogueLine& Line) { return FName(UTF8_TO_TCHAR(Line.Speaker.c_str())); }
+
+/** The picture for a speaker, or none. */
+FName PortraitFor(FName Speaker)
 {
-	FLinearColor Colour = FLinearColor(FColor::FromHex(Hex));
-	Colour.A = Alpha;
-	return Colour;
-}
-
-struct FHudStyle
-{
-	FLinearColor Cyan = FromHex(TEXT("5CC3E4"));
-	FLinearColor Gold = FromHex(TEXT("FAB148"));
-	FLinearColor Red = FromHex(TEXT("F55641"));
-	FLinearColor Green = FromHex(TEXT("6FDC6A"));
-
-	FSlateRoundedBoxBrush Panel{ FromHex(TEXT("12181E"), 0.88f), 10.f, Cyan, 2.f };
-	FSlateRoundedBoxBrush Track{ FromHex(TEXT("12181E"), 0.8f), 5.f, FromHex(TEXT("5CC3E4"), 0.4f), 1.f };
-	FSlateRoundedBoxBrush Fill{ FLinearColor::White, 4.f };
-	FSlateRoundedBoxBrush Round{ FromHex(TEXT("12181E"), 0.5f), 0.f, FromHex(TEXT("5CC3E4"), 0.7f), 3.f };
-	FSlateRoundedBoxBrush Knob{ FromHex(TEXT("5CC3E4"), 0.45f), 0.f };
-	FSlateRoundedBoxBrush Action{ FromHex(TEXT("294557")), 10.f, Gold, 3.f };
-	FSlateRoundedBoxBrush Shade{ FLinearColor(0.f, 0.f, 0.02f, 0.65f), 0.f };
-
-	FHudStyle()
-	{
-		// Fully rounded ends make circles at any size.
-		Round.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
-		Knob.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
-	}
-};
-
-const FHudStyle& Style()
-{
-	static const FHudStyle Instance;
-	return Instance;
-}
-
-FText ToText(const std::string& Text)
-{
-	return FText::FromString(UTF8_TO_TCHAR(Text.c_str()));
-}
-
-FSlateFontInfo Bold(int32 Size) { return FCoreStyle::GetDefaultFontStyle("Bold", Size); }
-FSlateFontInfo Regular(int32 Size) { return FCoreStyle::GetDefaultFontStyle("Regular", Size); }
-
-EVisibility ShowIf(bool bShow, EVisibility Shown = EVisibility::SelfHitTestInvisible)
-{
-	return bShow ? Shown : EVisibility::Collapsed;
+	return Speaker == CaptainName ? FName(TEXT("Captain")) : Speaker == MichelleName ? FName(TEXT("Michelle")) : Speaker == FName(TEXT("VARKON")) ? FName(TEXT("Portrait_Varkon")) : NAME_None;
 }
 }
 
-/** An area that follows one finger, or the mouse. Several can be held at once. */
-class SVBTouchArea : public SCompoundWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SVBTouchArea) {}
-		SLATE_DEFAULT_SLOT(FArguments, Content)
-		SLATE_EVENT(FSimpleDelegate, OnPressed)
-	SLATE_END_ARGS()
-
-	void Construct(const FArguments& InArgs)
-	{
-		OnPressed = InArgs._OnPressed;
-		ChildSlot[InArgs._Content.Widget];
-	}
-
-	bool IsHeld() const { return bHeld; }
-
-	/** From -1 to 1 on each axis, with Y up. Zero when not held. */
-	FVector2D GetDirection() const { return bHeld ? Direction : FVector2D::ZeroVector; }
-
-	void Release()
-	{
-		bHeld = false;
-		Direction = FVector2D::ZeroVector;
-	}
-
-	virtual FReply OnTouchStarted(const FGeometry& Geometry, const FPointerEvent& Event) override { return Press(Geometry, Event); }
-	virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override { return Press(Geometry, Event); }
-	virtual FReply OnTouchMoved(const FGeometry& Geometry, const FPointerEvent& Event) override { return Move(Geometry, Event); }
-	virtual FReply OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event) override { return Move(Geometry, Event); }
-	virtual FReply OnTouchEnded(const FGeometry& Geometry, const FPointerEvent& Event) override { return End(Event); }
-	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override { return End(Event); }
-	virtual void OnMouseCaptureLost(const FCaptureLostEvent& Event) override { Release(); }
-
-private:
-	FReply Press(const FGeometry& Geometry, const FPointerEvent& Event)
-	{
-		if (bHeld)
-		{
-			return FReply::Handled(); // A second finger on the same control does nothing.
-		}
-		bHeld = true;
-		Pointer = Event.GetPointerIndex();
-		SetDirection(Geometry, Event);
-		OnPressed.ExecuteIfBound();
-		return FReply::Handled().CaptureMouse(SharedThis(this));
-	}
-
-	FReply Move(const FGeometry& Geometry, const FPointerEvent& Event)
-	{
-		if (!bHeld || Event.GetPointerIndex() != Pointer)
-		{
-			return FReply::Unhandled();
-		}
-		SetDirection(Geometry, Event);
-		return FReply::Handled();
-	}
-
-	FReply End(const FPointerEvent& Event)
-	{
-		if (Event.GetPointerIndex() != Pointer)
-		{
-			return FReply::Unhandled();
-		}
-		Release();
-		return FReply::Handled().ReleaseMouseCapture();
-	}
-
-	void SetDirection(const FGeometry& Geometry, const FPointerEvent& Event)
-	{
-		const FVector2D Half = FVector2D(Geometry.GetLocalSize()) * 0.5;
-		const FVector2D Local = FVector2D(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition())) - Half;
-		Direction = FVector2D(Local.X / FMath::Max(1.0, Half.X), -Local.Y / FMath::Max(1.0, Half.Y)).GetClampedToMaxSize(1.0);
-	}
-
-	FSimpleDelegate OnPressed;
-	FVector2D Direction = FVector2D::ZeroVector;
-	uint32 Pointer = 0;
-	bool bHeld = false;
-};
-
-/** Sizes are for a screen 1080 units high. UMG scales them to the device. */
 class SVBHud : public SCompoundWidget
 {
 public:
@@ -168,24 +49,36 @@ public:
 			SNew(SOverlay)
 			+ SOverlay::Slot()
 			[
-				SNew(SSafeZone).Padding(FMargin(36.f, 24.f)).Visibility(EVisibility::SelfHitTestInvisible)
+				SNew(SSafeZone).Padding(FMargin(U(24.f), U(14.f))).Visibility(EVisibility::SelfHitTestInvisible)
 				[
-					SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
+					SNew(SOverlay).Visibility_Lambda([this]() { return ShowIf(Get() && !InBridgeScene() && !Get()->Finished()); })
 					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)[BuildStatus()]
 					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)[BuildBossBar()]
 					+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top)[BuildTopRight()]
-					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(20.f, 0.f, 0.f, 104.f)[BuildStick()]
-					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)[BuildShipStatus()]
-					+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)[BuildButtons()]
+					+ SOverlay::Slot().VAlign(VAlign_Bottom)
+					[
+						// Left-handed players get the same row in the opposite order.
+						SAssignNew(ControlRow, SHorizontalBox)
+						.Visibility_Lambda([this]() { return ShowIf(InCombat()); })
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)[Straight(BuildStick())]
+						+ SHorizontalBox::Slot().FillWidth(1.f)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)[Straight(BuildButtons())]
+					]
 				]
 			]
 			+ SOverlay::Slot()[BuildDialogue()]
 			+ SOverlay::Slot()[BuildPause()]
 			+ SOverlay::Slot()[BuildResults()]
+			+ SOverlay::Slot()
+			[
+				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Game.IsValid() && Game->IsInMenu()); })[SNew(SVBMenu).Game(Game)]
+			]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Font(Bold(24)).ColorAndOpacity(Style().Red).Visibility(EVisibility::HitTestInvisible)
-				.Text_Lambda([this]() { return Problem(); })
+				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(!Problem().IsEmpty(), EVisibility::HitTestInvisible); })
+				[
+					Label([this]() { return Problem(); }, Body(20.f), Palette().Gold)
+				]
 			]
 		];
 	}
@@ -201,6 +94,9 @@ public:
 				Area->Release();
 			}
 		}
+		const bool bLeftHanded = Game.IsValid() && Game->GetProfile() && Game->GetProfile()->LeftHanded;
+		ControlRow->SetFlowDirectionPreference(bLeftHanded ? EFlowDirectionPreference::RightToLeft : EFlowDirectionPreference::LeftToRight);
+		FollowDialogue();
 	}
 
 	vb::Input GetInput() const
@@ -222,7 +118,21 @@ public:
 	}
 
 private:
-	const vb::Mission* Get() const { return Game.IsValid() ? Game->GetMission() : nullptr; }
+	vb::Mission* Get() const { return Game.IsValid() ? Game->GetMission() : nullptr; }
+	const vb::Player* Player() const { return Get() ? &Get()->GetPlayer() : nullptr; }
+	bool Paused() const { return Game.IsValid() && Game->IsMissionPaused(); }
+
+	bool InCombat() const
+	{
+		const vb::Mission* M = Get();
+		return M && !M->InDialogue() && !M->Finished() && !Paused();
+	}
+
+	/** Briefing and debriefing play on the bridge. Boss scenes play in space. */
+	bool InBridgeScene() const
+	{
+		return Get() && (Get()->GetStage() == vb::EStage::Intro || Get()->GetStage() == vb::EStage::Complete);
+	}
 
 	/** Something the player has to fix, shown in the middle of the screen. */
 	FText Problem() const
@@ -235,143 +145,79 @@ private:
 			: LOCTEXT("NoMaterials", "The materials are missing. Stop, restart the editor, wait for\n\"textures and materials are ready\" in the Output Log, then press Play.");
 	}
 
-	bool Paused() const { return Game.IsValid() && Game->IsMissionPaused(); }
-
-	bool InCombat() const
+	/** Keeps the inside of a control the normal way round in the left-handed layout. */
+	static TSharedRef<SWidget> Straight(TSharedRef<SWidget> Content)
 	{
-		const vb::Mission* M = Get();
-		return M && !M->InDialogue() && !M->Finished() && !Paused();
+		const TSharedRef<SBox> Box = SNew(SBox).Visibility(EVisibility::SelfHitTestInvisible)[Content];
+		Box->SetFlowDirectionPreference(EFlowDirectionPreference::LeftToRight);
+		return Box;
 	}
 
-	TSharedRef<SWidget> Bar(float Width, float Height, const FLinearColor& Colour, TFunction<float()> Fraction)
-	{
-		return SNew(SBox).WidthOverride(Width).HeightOverride(Height)
-		[
-			SNew(SBorder).BorderImage(&Style().Track).Padding(2.f).HAlign(HAlign_Left).VAlign(VAlign_Fill)
-			[
-				SNew(SBox).WidthOverride_Lambda([Width, Fraction]() { return FOptionalSize((Width - 4.f) * FMath::Clamp(Fraction(), 0.f, 1.f)); })
-				[
-					SNew(SImage).Image(&Style().Fill).ColorAndOpacity(Colour)
-				]
-			]
-		];
-	}
+	// ---- Combat ----
 
-	/** Title, mission, score and multiplier, as in the combat reference. */
 	TSharedRef<SWidget> BuildStatus()
 	{
-		return SNew(SVerticalBox)
-			.Visibility_Lambda([this]() { return ShowIf(Get() && !Get()->Finished(), EVisibility::HitTestInvisible); })
-			+ SVerticalBox::Slot().AutoHeight()
+		return SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
+			+ SVerticalBox::Slot().AutoHeight()[Image(TEXT("Logo"), 236.f, 71.f)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(U(10.f), 0.f, 0.f, U(6.f))
 			[
-				SNew(STextBlock).Font(Bold(36)).ColorAndOpacity(FromHex(TEXT("D6F1FB"))).Text(LOCTEXT("Title", "VOID BREAKER"))
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 10.f)
-			[
-				SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(FromHex(TEXT("B9D8E6")))
-				.Text_Lambda([this]()
+				Label([this]()
 				{
 					const vb::Mission* M = Get();
 					return M ? FText::Format(LOCTEXT("Mission", "MISSION 0{0} - {1}"), M->GetMission().Number, ToText(M->GetMission().DisplayName)) : FText::GetEmpty();
-				})
+				}, Title(12.f), Palette().Silver)
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
 			[
-				SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(22.f, 8.f))
-				[
-					SNew(SHorizontalBox)
+				Frame(TEXT("PanelSoft"), FMargin(18.f, 10.f), SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Bold(14)).ColorAndOpacity(Style().Cyan).Text(LOCTEXT("Score", "SCORE:"))]
-						+ SVerticalBox::Slot().AutoHeight()
-						[
-							SNew(STextBlock).Font(Bold(34)).Text_Lambda([this]() { return Get() ? FText::AsNumber(Get()->GetScore()) : FText::GetEmpty(); })
-						]
+						+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("Score", "SCORE"), Body(12.f), Palette().Teal)]
+						+ SVerticalBox::Slot().AutoHeight()[Label([this]() { return FText::AsNumber(Get() ? Get()->GetScore() : 0); }, Body(27.f), Palette().White)]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(34.f, 0.f, 0.f, 0.f)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(U(22.f), 0.f, 0.f, 0.f)
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 						[
-							SNew(STextBlock).Font(Bold(32))
-							.Text_Lambda([this]() { return Get() ? FText::Format(LOCTEXT("Multiplier", "x{0}"), Get()->GetMultiplier()) : FText::GetEmpty(); })
+							Label([this]() { return FText::Format(LOCTEXT("Multiplier", "x{0}"), Get() ? Get()->GetMultiplier() : 1); }, Body(26.f), Palette().Gold)
 						]
-						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Bold(12)).ColorAndOpacity(Style().Cyan).Text(LOCTEXT("MultiplierLabel", "MULTIPLIER"))]
-					]
-				]
+						+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("MultiplierLabel", "MULTIPLIER"), Body(10.f), Palette().Teal)]
+					])
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
-			[
-				SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(Style().Green).Text_Lambda([this]() { return ActivePickups(); })
-			];
+			+ SVerticalBox::Slot().AutoHeight().Padding(U(4.f), U(8.f), 0.f, 0.f)[BuildPickups()];
 	}
 
-	TSharedRef<SWidget> StatusRow(const FText& Name, const FLinearColor& Colour, TFunction<float()> Fraction)
+	/** One line for each temporary boost, with the seconds left on it. */
+	TSharedRef<SWidget> BuildPickups()
 	{
-		return SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				SNew(SBox).WidthOverride(92.f)[SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(Colour).Text(Name)]
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Bar(190.f, 18.f, Colour, Fraction)]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.f, 0.f, 0.f, 0.f)
-			[
-				SNew(SBox).WidthOverride(66.f)[SNew(STextBlock).Font(Bold(17)).Text_Lambda([Fraction]() { return FText::AsPercent(Fraction()); })]
-			];
-	}
-
-	/** Shield, hull and missiles, below the joystick. */
-	TSharedRef<SWidget> BuildShipStatus()
-	{
-		return SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(20.f, 10.f))
-			.Visibility_Lambda([this]() { return ShowIf(InCombat(), EVisibility::HitTestInvisible); })
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth()
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()
-					[StatusRow(LOCTEXT("Shield", "SHIELD"), Style().Cyan, [this]() { return Get() ? Get()->GetPlayer().Shield / Get()->GetPlayer().MaxShield : 0.f; })]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
-					[StatusRow(LOCTEXT("Hull", "HULL"), Style().Green, [this]() { return Get() ? Get()->GetPlayer().Hull / Get()->GetPlayer().MaxHull : 0.f; })]
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16.f, 0.f, 0.f, 0.f)
-				[
-					SNew(STextBlock).Font(Bold(19))
-					.Text_Lambda([this]() { return FText::Format(LOCTEXT("Missiles", "MISSILES: {0}"), Get() ? Get()->GetPlayer().Missiles : 0); })
-				]
-			];
-	}
-
-	/** Temporary boosts and the seconds left on each. */
-	FText ActivePickups() const
-	{
-		const vb::Mission* M = Get();
-		if (!M)
-		{
-			return FText::GetEmpty();
-		}
-		static const struct { vb::EPickupEffect Effect; FText Name; } Names[] = {
-			{ vb::EPickupEffect::SpeedMultiplier, LOCTEXT("SpeedBoost", "SPEED") },
-			{ vb::EPickupEffect::Invulnerable, LOCTEXT("ShieldBubble", "SHIELD BUBBLE") },
-			{ vb::EPickupEffect::ExtraShots, LOCTEXT("Overcharge", "OVERCHARGE") },
-			{ vb::EPickupEffect::FireRateMultiplier, LOCTEXT("RapidFire", "RAPID FIRE") },
-			{ vb::EPickupEffect::DamageMultiplier, LOCTEXT("DoubleDamage", "DOUBLE DAMAGE") },
+		const struct { vb::EPickupEffect Effect; FName IconName; FText Name; } Boosts[] = {
+			{ vb::EPickupEffect::SpeedMultiplier, TEXT("Icon_Speed"), LOCTEXT("SpeedBoost", "SPEED") },
+			{ vb::EPickupEffect::Invulnerable, TEXT("Icon_Shield"), LOCTEXT("ShieldBubble", "SHIELD BUBBLE") },
+			{ vb::EPickupEffect::ExtraShots, TEXT("Icon_Laser"), LOCTEXT("Overcharge", "OVERCHARGE") },
+			{ vb::EPickupEffect::FireRateMultiplier, TEXT("Icon_Energy"), LOCTEXT("RapidFire", "RAPID FIRE") },
+			{ vb::EPickupEffect::DamageMultiplier, TEXT("Icon_Special"), LOCTEXT("DoubleDamage", "DOUBLE DAMAGE") },
 		};
-		TArray<FText> Lines;
-		for (const auto& Entry : Names)
+		const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (const auto& Boost : Boosts)
 		{
-			const float Seconds = M->GetPlayer().EffectSeconds[static_cast<size_t>(Entry.Effect)];
-			if (Seconds > 0.f)
-			{
-				Lines.Add(FText::Format(LOCTEXT("ActivePickup", "{0}  {1}s"), Entry.Name, FMath::CeilToInt32(Seconds)));
-			}
+			const size_t Index = static_cast<size_t>(Boost.Effect);
+			const auto Seconds = [this, Index]() { return Player() ? Player()->EffectSeconds[Index] : 0.f; };
+			List->AddSlot().AutoHeight().Padding(0.f, U(3.f), 0.f, 0.f)
+			[
+				SNew(SHorizontalBox).Visibility_Lambda([Seconds]() { return ShowIf(Seconds() > 0.f, EVisibility::HitTestInvisible); })
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Icon(Boost.IconName, 30.f)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(U(6.f), 0.f)[Label(Boost.Name, Body(15.f), Palette().White)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					Label([Seconds]() { return FText::Format(LOCTEXT("SecondsLeft", "{0}s"), FMath::CeilToInt32(Seconds())); }, Body(15.f), Palette().Gold)
+				]
+			];
 		}
-		return FText::Join(FText::FromString(TEXT("\n")), Lines);
+		return List;
 	}
 
-	/** Eight red segments with the percentage below, as in the combat reference. */
 	TSharedRef<SWidget> BuildBossBar()
 	{
 		constexpr int32 Segments = 8;
@@ -379,192 +225,298 @@ private:
 		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 		for (int32 i = 0; i < Segments; ++i)
 		{
-			Row->AddSlot().AutoWidth().Padding(2.f, 0.f)
+			Row->AddSlot().AutoWidth().Padding(U(1.f), 0.f)
 			[
-				Bar(76.f, 26.f, Style().Red, [Health, i]() { return Health() * static_cast<float>(Segments) - static_cast<float>(i); })
+				Bar(55.f, 16.f, [Health, i]() { return Health() * static_cast<float>(Segments) - static_cast<float>(i); }, []() { return Palette().Red; })
 			];
 		}
-		return SNew(SVerticalBox)
-			.Visibility_Lambda([this]() { return ShowIf(Get() && Get()->GetBoss().Active, EVisibility::HitTestInvisible); })
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-			[
-				SNew(STextBlock).Font(Bold(26)).Text_Lambda([this]() { return Get() ? ToText(Get()->GetBoss().Data->DisplayName) : FText::GetEmpty(); })
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 4.f)
-			[
-				Row
-			]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-			[
-				SNew(STextBlock).Font(Bold(20)).Text_Lambda([Health]() { return FText::Format(LOCTEXT("BossHealth", "HP {0}"), FText::AsPercent(Health())); })
-			];
-	}
-
-	TSharedRef<SWidget> BuildTopRight()
-	{
-		return SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
-			[
-				SNew(SBox).WidthOverride(130.f).HeightOverride(70.f).Visibility_Lambda([this]() { return ShowIf(InCombat()); })
-				[
-					TextButton(LOCTEXT("PauseButton", "PAUSE"), 18, [this]() { Game->SetMissionPaused(true); })
-				]
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 16.f)
-			[
-				// Radio messages stay in this corner, clear of the ship and the enemies.
-				SNew(SBox).WidthOverride(430.f)
-				.Visibility_Lambda([this]() { return ShowIf(InCombat() && Get()->CombatLine(), EVisibility::HitTestInvisible); })
-				[
-					SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(18.f, 12.f))
-					[
-						SpokenLine(16, 19, [this]() { return Get() ? Get()->CombatLine() : nullptr; })
-					]
-				]
-			];
-	}
-
-	TSharedRef<SWidget> SpokenLine(int32 NameSize, int32 TextSize, TFunction<const vb::DialogueLine*()> Line)
-	{
-		return SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(STextBlock).Font(Bold(NameSize)).ColorAndOpacity(Style().Gold)
-				.Text_Lambda([Line]() { return Line() ? ToText(Line()->Speaker) : FText::GetEmpty(); })
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
-			[
-				SNew(STextBlock).Font(Regular(TextSize)).AutoWrapText(true)
-				.Text_Lambda([Line]() { return Line() ? ToText(Line()->Text) : FText::GetEmpty(); })
-			];
-	}
-
-	TSharedRef<SWidget> BuildStick()
-	{
-		return SNew(SBox).WidthOverride(330.f).HeightOverride(330.f).Visibility_Lambda([this]() { return ShowIf(InCombat()); })
+		return SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Get() && Get()->GetBoss().Active, EVisibility::HitTestInvisible); })
 		[
-			SAssignNew(Stick, SVBTouchArea)
-			[
-				SNew(SOverlay)
-				+ SOverlay::Slot().Padding(20.f)[SNew(SImage).Image(&Style().Round)]
-				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			Frame(TEXT("PanelBoss"), FMargin(26.f, 14.f), SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					SNew(SBox).WidthOverride(120.f).HeightOverride(120.f)
-					.RenderTransform_Lambda([this]() -> TOptional<FSlateRenderTransform>
-					{
-						const FVector2D D = Stick.IsValid() ? Stick->GetDirection() : FVector2D::ZeroVector;
-						return FSlateRenderTransform(FVector2D(D.X * 90.0, -D.Y * 90.0));
-					})
-					[
-						SNew(SImage).Image(&Style().Knob)
-					]
+					Label([this]() { return Get() ? ToText(Get()->GetBoss().Data->DisplayName) : FText::GetEmpty(); }, Title(17.f), Palette().White)
 				]
-			]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(6.f), 0.f, U(4.f))[Row]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					Label([Health]() { return FText::Format(LOCTEXT("BossHealth", "HULL {0}"), FText::AsPercent(Health())); }, Body(15.f), Palette().White)
+				])
 		];
 	}
 
-	TSharedRef<SWidget> RoundButton(TSharedPtr<SVBTouchArea>& Area, float Size, const FText& Name, TFunction<FText()> Detail, TFunction<bool()> Ready)
+	/** The pause button, or a radio message in its place, clear of the ship and the enemies. */
+	TSharedRef<SWidget> BuildTopRight()
 	{
-		return SNew(SBox).WidthOverride(Size).HeightOverride(Size)
+		const auto Line = [this]() { return InCombat() ? Get()->CombatLine() : nullptr; };
+		return SNew(SHorizontalBox).Visibility_Lambda([this]() { return ShowIf(InCombat()); })
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.f, 0.f, U(12.f), 0.f)
+			[
+				SNew(SBox).WidthOverride(U(360.f)).Visibility_Lambda([Line]() { return ShowIf(Line() != nullptr, EVisibility::HitTestInvisible); })
+				[
+					Frame(TEXT("Panel"), FMargin(14.f, 12.f), SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, U(12.f), 0.f)
+						[
+							Icon([Line]()
+							{
+								const FName Portrait = Line() ? PortraitFor(SpeakerName(*Line())) : NAME_None;
+								return Picture(HasPicture(Portrait) ? Portrait : FName(TEXT("Icon_Radar")));
+							}, 62.f)
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[Label([Line]() { return Line() ? ToText(Line()->Speaker) : FText::GetEmpty(); }, Body(15.f), Palette().Gold)]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(STextBlock).Font(Light(17.f)).ColorAndOpacity(Palette().White).AutoWrapText(true)
+								.Text_Lambda([Line]() { return Line() ? ToText(Line()->Text) : FText::GetEmpty(); })
+							]
+						])
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
+			[
+				Button([]() { return Picture(TEXT("Round")); }, 64.f, 64.f, Icon(TEXT("Icon_Pause"), 30.f), [this]() { Game->SetMissionPaused(true); })
+			];
+	}
+
+	TSharedRef<SWidget> StatusRow(FName IconName, FFraction Fraction, TFunction<FLinearColor()> Colour)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Icon(IconName, 26.f)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(U(8.f), 0.f)[Bar(150.f, 15.f, Fraction, Colour)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(U(48.f))[Label([Fraction]() { return FText::AsPercent(Fraction()); }, Body(17.f), Palette().White)]
+			];
+	}
+
+	/** The joystick, with shield, hull and missiles below it. */
+	TSharedRef<SWidget> BuildStick()
+	{
+		const auto ShieldPart = [this]() { return Player() ? Player()->Shield / Player()->MaxShield : 0.f; };
+		const auto HullPart = [this]() { return Player() ? Player()->Hull / Player()->MaxHull : 0.f; };
+		return SNew(SVerticalBox).Visibility(EVisibility::SelfHitTestInvisible)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(U(24.f), 0.f, 0.f, U(4.f))
+			[
+				SNew(SBox).WidthOverride(U(208.f)).HeightOverride(U(208.f))
+				[
+					SAssignNew(Stick, SVBTouchArea)
+					[
+						SNew(SOverlay)
+						+ SOverlay::Slot().Padding(U(8.f))[SNew(SImage).Image(Picture(TEXT("Stick")))]
+						+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+						[
+							SNew(SBox).WidthOverride(U(82.f)).HeightOverride(U(82.f))
+							.RenderTransform_Lambda([this]() -> TOptional<FSlateRenderTransform>
+							{
+								const FVector2D D = Stick.IsValid() ? Stick->GetDirection() : FVector2D::ZeroVector;
+								return FSlateRenderTransform(FVector2D(D.X * U(56.f), -D.Y * U(56.f)));
+							})
+							[
+								SNew(SImage).Image(Picture(TEXT("Knob")))
+							]
+						]
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
+			[
+				SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+				[
+					Frame(TEXT("PanelSoft"), FMargin(16.f, 11.f), SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[StatusRow(TEXT("Icon_Shield"), ShieldPart, []() { return Palette().Cyan; })]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(3.f), 0.f, 0.f)
+							[StatusRow(TEXT("Icon_Armour"), HullPart, [HullPart]() { return HullPart() > 0.35f ? Palette().Silver : Palette().Orange; })]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(U(8.f), 0.f)[Icon(TEXT("Icon_Missile"), 38.f)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SBox).MinDesiredWidth(U(30.f))[Label([this]() { return FText::AsNumber(Player() ? Player()->Missiles : 0); }, Body(27.f), Palette().White)]
+						])
+				]
+			];
+	}
+
+	TSharedRef<SWidget> RoundButton(TSharedPtr<SVBTouchArea>& Area, float Size, FName IconName, FBrushSource Back, FTextSource Detail, TFunction<bool()> Ready)
+	{
+		return SNew(SBox).WidthOverride(U(Size)).HeightOverride(U(Size))
 		[
 			SAssignNew(Area, SVBTouchArea)
 			[
-				SNew(SBorder).BorderImage(&Style().Round).HAlign(HAlign_Center).VAlign(VAlign_Center)
-				.BorderBackgroundColor_Lambda([Ready]() { return FSlateColor(Ready() ? FLinearColor::White : FLinearColor(0.4f, 0.4f, 0.4f, 0.7f)); })
+				Fade(SNew(SOverlay)
+				+ SOverlay::Slot()[SNew(SImage).Image_Lambda([Back]() { return Back(); })]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Icon(IconName, Size * 0.56f)]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, U(Size * 0.1f))
 				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Font(Bold(17)).Text(Name)]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-					[
-						SNew(STextBlock).Font(Bold(15)).ColorAndOpacity(Style().Gold).Text_Lambda([Detail]() { return Detail(); })
-					]
-				]
+					Label(Detail, Body(FMath::Max(12.f, Size * 0.14f)), Palette().Gold)
+				], [Ready]() { return Ready() ? 1.f : 0.62f; })
 			]
 		];
 	}
 
 	TSharedRef<SWidget> BuildButtons()
 	{
-		const auto Player = [this]() -> const vb::Player* { return Get() ? &Get()->GetPlayer() : nullptr; };
-		return SNew(SBox).WidthOverride(460.f).HeightOverride(430.f).Visibility_Lambda([this]() { return ShowIf(InCombat()); })
+		const auto Plain = []() { return Picture(TEXT("Round")); };
+		const auto Charged = [this]() { return Player() && Player()->SpecialCharge >= 1.f; };
+		return SNew(SBox).WidthOverride(U(290.f)).HeightOverride(U(300.f)).Visibility(EVisibility::SelfHitTestInvisible)
 		[
 			SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
-			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, U(10.f), U(18.f))
 			[
-				RoundButton(Fire, 220.f, LOCTEXT("Fire", "FIRE"), []() { return FText::GetEmpty(); }, []() { return true; })
+				RoundButton(Fire, 146.f, TEXT("Icon_Laser"), [this]() { return Picture(Fire.IsValid() && Fire->IsHeld() ? TEXT("RoundOn") : TEXT("Round")); },
+					[]() { return FText::GetEmpty(); }, []() { return true; })
 			]
-			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 236.f, 0.f)
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, U(170.f), 0.f)
 			[
-				RoundButton(Shield, 140.f, LOCTEXT("ShieldButton", "SHIELD"),
-					[Player]() { return Player() && Player()->ShieldCooldown > 0.f ? FText::AsNumber(FMath::CeilToInt32(Player()->ShieldCooldown)) : LOCTEXT("Ready", "READY"); },
-					[Player]() { return Player() && Player()->ShieldCooldown <= 0.f; })
+				RoundButton(Shield, 98.f, TEXT("Icon_Shield"), [this]() { return Picture(Player() && Player()->ShieldActive > 0.f ? TEXT("RoundOn") : TEXT("Round")); },
+					[this]() { return Player() && Player()->ShieldCooldown > 0.f ? FText::AsNumber(FMath::CeilToInt32(Player()->ShieldCooldown)) : FText::GetEmpty(); },
+					[this]() { return Player() && (Player()->ShieldCooldown <= 0.f || Player()->ShieldActive > 0.f); })
 			]
-			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 200.f, 156.f)
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, U(170.f), U(108.f))
 			[
-				RoundButton(Missile, 140.f, LOCTEXT("MissileButton", "MISSILE"),
-					[Player]() { return FText::AsNumber(Player() ? Player()->Missiles : 0); },
-					[Player]() { return Player() && Player()->Missiles > 0; })
+				RoundButton(Missile, 98.f, TEXT("Icon_Missile"), Plain, [this]() { return FText::AsNumber(Player() ? Player()->Missiles : 0); },
+					[this]() { return Player() && Player()->Missiles > 0; })
 			]
-			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 40.f, 236.f)
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, U(66.f), U(176.f))
 			[
-				RoundButton(Special, 140.f, LOCTEXT("Barrage", "BARRAGE"),
-					[Player]() { return Player() && Player()->SpecialCharge < 1.f ? FText::AsPercent(Player()->SpecialCharge) : LOCTEXT("Ready", "READY"); },
-					[Player]() { return Player() && Player()->SpecialCharge >= 1.f; })
+				RoundButton(Special, 104.f, TEXT("Icon_Special"), [Charged]() { return Picture(Charged() ? TEXT("RoundHot") : TEXT("Round")); },
+					[this, Charged]() { return Charged() ? LOCTEXT("Ready", "READY") : FText::AsPercent(Player() ? Player()->SpecialCharge : 0.f); }, Charged)
 			]
 		];
 	}
 
-	TSharedRef<SWidget> TextButton(const FText& Text, int32 FontSize, TFunction<void()> Action)
+	// ---- Dialogue ----
+
+	/** One side of the conversation. It keeps its last line, so both sides can be read. */
+	struct FSide
 	{
-		return SNew(SVBTouchArea).OnPressed(FSimpleDelegate::CreateLambda([Action]() { Action(); }))
-		[
-			SNew(SBorder).BorderImage(&Style().Action).Padding(FMargin(24.f, 14.f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		FName Speaker;
+		FText Text;
+		bool bTalking = false;
+	};
+
+	/** Works out who is on each side. The Captain is on the left and everyone else is on the right. */
+	void FollowDialogue()
+	{
+		const vb::Mission* M = Get();
+		const vb::DialogueLine* Line = M ? M->CurrentLine() : nullptr;
+		if (!Line)
+		{
+			ShownText.clear();
+			return;
+		}
+		const bool bNewScene = ShownText.empty() || ShownStage != M->GetStage();
+		if (!bNewScene && ShownText == Line->Text)
+		{
+			return;
+		}
+		ShownText = Line->Text;
+		if (bNewScene)
+		{
+			ShownStage = M->GetStage();
+			Left = { CaptainName, FText::GetEmpty(), false };
+			Right = { MichelleName, FText::GetEmpty(), false };
+		}
+		const FName Speaker = SpeakerName(*Line);
+		const bool bCaptain = Speaker == CaptainName;
+		FSide& Talking = bCaptain ? Left : Right;
+		Talking = { Speaker, ToText(Line->Text), true };
+		(bCaptain ? Right : Left).bTalking = false;
+	}
+
+	TSharedRef<SWidget> BuildSide(const FSide& Side, bool bLeft)
+	{
+		const FSide* S = &Side;
+		const auto Spoken = [S]() { return ShowIf(!S->Text.IsEmpty()); };
+		const TSharedRef<SWidget> Portrait = SNew(SBox).WidthOverride(U(142.f)).HeightOverride(U(142.f))
+			.Visibility_Lambda([S]() { return ShowIf(HasPicture(PortraitFor(S->Speaker))); })
 			[
-				SNew(STextBlock).Font(Bold(FontSize)).Text(Text)
-			]
-		];
+				SNew(SOverlay)
+				+ SOverlay::Slot().Padding(U(9.f))[SNew(SImage).Image_Lambda([S]() { return Picture(PortraitFor(S->Speaker)); })]
+				+ SOverlay::Slot()[SNew(SImage).Image(Picture(TEXT("Portrait")))]
+			];
+		const TSharedRef<SWidget> Panel = SNew(SBox).WidthOverride(U(450.f)).HeightOverride(U(132.f)).Visibility_Lambda(Spoken)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot().Padding(0.f, U(16.f), 0.f, 0.f)
+				[
+					Frame([S]() { return Picture(S->bTalking ? TEXT("PanelSelected") : TEXT("PanelSoft")); }, FMargin(24.f, 26.f, 24.f, 12.f),
+						SNew(STextBlock).Font(Light(21.f)).ColorAndOpacity(Palette().White).AutoWrapText(true).Text_Lambda([S]() { return S->Text; }))
+				]
+				+ SOverlay::Slot().HAlign(bLeft ? HAlign_Left : HAlign_Right).VAlign(VAlign_Top).Padding(U(16.f), 0.f)
+				[
+					SNew(SBox).WidthOverride(U(220.f)).HeightOverride(U(38.f))
+					[
+						SNew(SOverlay)
+						+ SOverlay::Slot()[SNew(SImage).Image(Picture(TEXT("NameTab")))]
+						+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Label([S]() { return FText::FromName(S->Speaker); }, Comic(18.f), Palette().Navy)]
+					]
+				]
+			];
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		Row->AddSlot().AutoWidth().VAlign(VAlign_Bottom)[bLeft ? Portrait : Panel];
+		Row->AddSlot().AutoWidth().VAlign(VAlign_Bottom)[bLeft ? Panel : Portrait];
+		return Fade(Row, [S]() { return S->bTalking ? 1.f : 0.55f; });
 	}
 
 	TSharedRef<SWidget> BuildDialogue()
 	{
+		const auto Won = [this]() { return Get() && Get()->GetStage() == vb::EStage::Complete; };
+		const TSharedRef<SWidget> Scene = SNew(SOverlay)
+			.Visibility_Lambda([this]() { return ShowIf(InBridgeScene(), EVisibility::HitTestInvisible); })
+			+ SOverlay::Slot()[Solid(Palette().Navy)]
+			// The bridge picture is 2000 x 606. It fills the width and keeps its shape.
+			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(0.f, U(76.f), 0.f, 0.f)[Image(TEXT("Bridge"), 1280.f, 388.f)]
+			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(0.f, U(16.f), 0.f, 0.f)
+			[
+				SNew(SHorizontalBox).Visibility_Lambda([Won]() { return ShowIf(!Won()); })
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, U(16.f), 0.f)
+				[
+					Label([this]() { return FText::Format(LOCTEXT("MissionNumber", "MISSION 0{0}"), Get() ? Get()->GetMission().Number : 1); }, Body(16.f), Palette().Teal)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					Label([this]() { return Get() ? ToText(Get()->GetMission().DisplayName) : FText::GetEmpty(); }, Title(24.f), Palette().White)
+				]
+			]
+			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center)
+			[
+				SNew(SBox).Visibility_Lambda([Won]() { return ShowIf(Won()); })[Image(TEXT("BannerWon"), 560.f, 117.f)]
+			];
+
 		return SNew(SOverlay)
 			.Visibility_Lambda([this]() { return ShowIf(Get() && Get()->InDialogue()); })
+			+ SOverlay::Slot()[Scene]
 			+ SOverlay::Slot()
 			[
 				// Tapping anywhere goes to the next line.
 				SNew(SVBTouchArea).OnPressed(FSimpleDelegate::CreateLambda([this]()
 				{
-					if (vb::Mission* M = Game.IsValid() ? Game->GetMission() : nullptr)
+					if (vb::Mission* M = Get())
 					{
 						M->NextLine();
 					}
 				}))
 				[
-					SNew(SBox).HAlign(HAlign_Fill).VAlign(VAlign_Bottom).Padding(FMargin(170.f, 0.f, 170.f, 50.f))
+					SNew(SSafeZone).Padding(FMargin(U(30.f), U(20.f)))
 					[
-						SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(34.f, 24.f))
-						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								SNew(SBox).MinDesiredHeight(120.f)
-								[
-									SpokenLine(28, 32, [this]() { return Get() ? Get()->CurrentLine() : nullptr; })
-								]
-							]
-							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
-							[
-								SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(Style().Cyan).Text(LOCTEXT("Continue", "TAP TO CONTINUE"))
-							]
-						]
+						SNew(SOverlay)
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, U(12.f))[BuildSide(Left, true)]
+						+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, U(12.f))[BuildSide(Right, false)]
+						+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)[Label(LOCTEXT("Continue", "TAP TO CONTINUE"), Body(14.f), Palette().Teal)]
 					]
 				]
 			]
-			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(40.f)
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(U(28.f), U(12.f))
 			[
-				TextButton(LOCTEXT("Skip", "SKIP"), 20, [this]()
+				TextButton(LOCTEXT("Skip", "SKIP"), TEXT("Button"), 120.f, 52.f, 16.f, [this]()
 				{
-					if (vb::Mission* M = Game->GetMission())
+					if (vb::Mission* M = Get())
 					{
 						M->SkipDialogue();
 					}
@@ -572,44 +524,39 @@ private:
 			];
 	}
 
+	// ---- Pause and results ----
+
 	TSharedRef<SWidget> Popup(TSharedRef<SWidget> Content)
 	{
-		return SNew(SBorder).BorderImage(&Style().Shade).HAlign(HAlign_Center).VAlign(VAlign_Center)
-		[
-			SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(70.f, 44.f))[Content]
-		];
+		return SNew(SOverlay)
+			+ SOverlay::Slot()[Solid(FLinearColor(0.f, 0.002f, 0.01f, 0.72f))]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Frame(TEXT("Panel"), FMargin(46.f, 34.f), Content)];
 	}
 
 	TSharedRef<SWidget> BuildPause()
 	{
-		return SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Paused()); })
+		return SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Get() && Paused()); })
 		[
 			Popup(SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 26.f)
-				[
-					SNew(STextBlock).Font(Bold(44)).ColorAndOpacity(Style().Cyan).Text(LOCTEXT("Paused", "PAUSED"))
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
-				[
-					TextButton(LOCTEXT("Resume", "RESUME"), 26, [this]() { Game->SetMissionPaused(false); })
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
-				[
-					TextButton(LOCTEXT("RestartMission", "RESTART MISSION"), 26, [this]() { Game->RestartMission(); })
-				])
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, U(16.f))[Label(LOCTEXT("Paused", "PAUSED"), Title(32.f), Palette().White)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(5.f))
+				[TextButton(LOCTEXT("Resume", "RESUME"), TEXT("ButtonMain"), 300.f, 66.f, 20.f, [this]() { Game->SetMissionPaused(false); })]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(5.f))
+				[TextButton(LOCTEXT("Restart", "RESTART MISSION"), TEXT("Button"), 300.f, 60.f, 17.f, [this]() { Game->RestartMission(); })]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(5.f))
+				[TextButton(LOCTEXT("Leave", "RETURN TO HANGAR"), TEXT("Button"), 300.f, 60.f, 17.f, [this]() { Game->OpenHangar(); })])
 		];
 	}
 
 	TSharedRef<SWidget> ResultRow(const FText& Name, TFunction<int32(const vb::Payout&)> Value, const FLinearColor& Colour)
 	{
-		return SNew(SBox).WidthOverride(560.f)
+		return SNew(SBox).WidthOverride(U(400.f))
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Font(Regular(24)).Text(Name)]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Label(Name, Light(20.f), Palette().Silver)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Font(Bold(24)).ColorAndOpacity(Colour)
-				.Text_Lambda([this, Value]() { return FText::AsNumber(Get() ? Value(Get()->GetPayout()) : 0); })
+				Label([this, Value]() { return FText::AsNumber(Get() ? Value(Get()->GetPayout()) : 0); }, Body(22.f), Colour)
 			]
 		];
 	}
@@ -617,45 +564,57 @@ private:
 	TSharedRef<SWidget> BuildResults()
 	{
 		const auto Won = [this]() { return Get() && Get()->GetStage() == vb::EStage::Victory; };
+		const FMargin Gap(0.f, U(4.f));
 		return SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Get() && Get()->Finished()); })
 		[
 			Popup(SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					SNew(STextBlock).Font(Bold(50))
-					.ColorAndOpacity_Lambda([Won]() { return FSlateColor(Won() ? Style().Gold : Style().Red); })
-					.Text_Lambda([Won]() { return Won() ? LOCTEXT("Won", "MISSION ACCOMPLISHED") : LOCTEXT("Lost", "SHIP DESTROYED"); })
+					SNew(SBox).WidthOverride(U(480.f)).HeightOverride(U(100.f))
+					[
+						SNew(SImage).Image_Lambda([Won]() { return Picture(Won() ? TEXT("BannerWon") : TEXT("BannerLost")); })
+					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 8.f, 0.f, 26.f)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, U(8.f), 0.f, U(12.f))
 				[
-					SNew(STextBlock).Font(Regular(20))
-					.Text_Lambda([Won]()
+					Label([Won]()
 					{
-						return Won() ? LOCTEXT("WonNote", "The Outer Frontier is clear.")
-							: LOCTEXT("LostNote", "You keep half of the points from this attempt.");
-					})
+						return Won() ? LOCTEXT("WonNote", "Points are saved. Spend them in the hangar.")
+							: LOCTEXT("LostNote", "You keep half of the points from this attempt, and everything you own.");
+					}, Light(17.f), Palette().White)
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
-				[ResultRow(LOCTEXT("KillPoints", "Enemies destroyed"), [](const vb::Payout& P) { return P.KillPoints; }, FLinearColor::White)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
-				[ResultRow(LOCTEXT("PerformancePoints", "Performance bonus"), [](const vb::Payout& P) { return P.PerformanceBonus; }, FLinearColor::White)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
-				[ResultRow(LOCTEXT("ClearPoints", "Mission clear bonus"), [](const vb::Payout& P) { return P.ClearBonus; }, FLinearColor::White)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 28.f)
-				[ResultRow(LOCTEXT("TotalPoints", "Points earned"), [](const vb::Payout& P) { return P.Total; }, Style().Gold)]
-				+ SVerticalBox::Slot().AutoHeight()
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(Gap)
+				[ResultRow(LOCTEXT("KillPoints", "Enemies destroyed"), [](const vb::Payout& P) { return P.KillPoints; }, Palette().White)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(Gap)
+				[ResultRow(LOCTEXT("PerformancePoints", "Performance bonus"), [](const vb::Payout& P) { return P.PerformanceBonus; }, Palette().White)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(Gap)
+				[ResultRow(LOCTEXT("ClearPoints", "Mission clear bonus"), [](const vb::Payout& P) { return P.ClearBonus; }, Palette().White)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, U(8.f), 0.f, U(18.f))
+				[ResultRow(LOCTEXT("TotalPoints", "Points earned"), [](const vb::Payout& P) { return P.Total; }, Palette().Gold)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					TextButton(LOCTEXT("PlayAgain", "PLAY AGAIN"), 28, [this]() { Game->RestartMission(); })
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(U(6.f), 0.f)
+					[TextButton(LOCTEXT("PlayAgain", "PLAY AGAIN"), TEXT("Button"), 220.f, 66.f, 18.f, [this]() { Game->RestartMission(); })]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(U(6.f), 0.f)
+					[TextButton(LOCTEXT("ToHangar", "HANGAR"), TEXT("ButtonMain"), 220.f, 66.f, 20.f, [this]() { Game->OpenHangar(); })]
 				])
 		];
 	}
 
 	TWeakObjectPtr<AVBGameMode> Game;
 	TSharedPtr<SVBTouchArea> Stick, Fire, Missile, Shield, Special;
+	FSide Left, Right;
+	TSharedPtr<SHorizontalBox> ControlRow;
+	std::string ShownText;
+	vb::EStage ShownStage = vb::EStage::Defeat;
 };
 
 TSharedRef<SWidget> UVBHudWidget::RebuildWidget()
 {
+	Textures.Reset();
+	LoadPictures(Textures);
+
 	const UWorld* World = GetWorld();
 	AVBGameMode* Game = World ? World->GetAuthGameMode<AVBGameMode>() : nullptr;
 	return SAssignNew(Hud, SVBHud).Game(TWeakObjectPtr<AVBGameMode>(Game));

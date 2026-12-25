@@ -8,8 +8,9 @@
 #include "VBHudWidget.generated.h"
 
 class SVBHud;
+class UTexture2D;
 
-/** The combat HUD, touch controls, dialogue panel, pause menu and results screen. */
+/** Every screen: the hangar menu, the combat HUD and touch controls, dialogue, pause and results. */
 UCLASS()
 class VOIDBREAKER_API UVBHudWidget : public UUserWidget
 {
@@ -25,4 +26,8 @@ protected:
 
 private:
 	TSharedPtr<SVBHud> Hud;
+
+	/** Keeps the interface pictures in memory. */
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> Textures;
 };

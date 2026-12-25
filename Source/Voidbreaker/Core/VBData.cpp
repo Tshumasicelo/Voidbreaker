@@ -78,8 +78,9 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		return true;
 	};
 
-	Json ShipRows, EnemyRows, BossRows, PickupRows, MissionRows, DialogueRows, CombatRow, EconomyRow;
+	Json ShipRows, WeaponRows, UpgradeRows, EnemyRows, BossRows, PickupRows, MissionRows, DialogueRows, CombatRow, EconomyRow;
 	if (!Read("ships.json", Json::Kind::Array, ShipRows) || !Read("enemies.json", Json::Kind::Array, EnemyRows)
+		|| !Read("weapons.json", Json::Kind::Array, WeaponRows) || !Read("upgrades.json", Json::Kind::Array, UpgradeRows)
 		|| !Read("bosses.json", Json::Kind::Array, BossRows) || !Read("pickups.json", Json::Kind::Array, PickupRows)
 		|| !Read("missions.json", Json::Kind::Array, MissionRows) || !Read("dialogue.json", Json::Kind::Array, DialogueRows)
 		|| !Read("combat.json", Json::Kind::Object, CombatRow) || !Read("economy.json", Json::Kind::Object, EconomyRow))
@@ -92,6 +93,10 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		ShipData S;
 		S.Name = R["Name"].Str();
 		S.DisplayName = R["DisplayName"].Str();
+		S.Role = R["Role"].Str();
+		S.Tier = R["Tier"].Int(1);
+		S.Price = R["Price"].Int();
+		S.UnlockMission = R["UnlockMission"].Int();
 		S.Hull = R["Hull"].Num();
 		S.Shield = R["Shield"].Num();
 		S.Speed = R["Speed"].Num();
@@ -99,6 +104,36 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		S.FireRate = R["FireRate"].Num();
 		S.Missiles = R["Missiles"].Int();
 		Ships.push_back(std::move(S));
+	}
+	for (const Json& R : WeaponRows.Elements())
+	{
+		WeaponData W;
+		W.Name = R["Name"].Str();
+		W.DisplayName = R["DisplayName"].Str();
+		W.Shots = R["Shots"].Int();
+		W.DamagePerShot = R["DamagePerShot"].Num();
+		W.MinShipTier = R["MinShipTier"].Int(1);
+		W.Price = R["Price"].Int();
+		W.UnlockMission = R["UnlockMission"].Int();
+		Weapons.push_back(std::move(W));
+	}
+	for (const Json& R : UpgradeRows.Elements())
+	{
+		UpgradeData U;
+		U.Name = R["Name"].Str();
+		U.DisplayName = R["DisplayName"].Str();
+		U.Stat = R["Stat"].Str();
+		U.BonusPerLevel = R["BonusPerLevel"].Num();
+		for (const Json& Cost : R["Costs"].Elements())
+		{
+			U.Costs.push_back(Cost.Int());
+		}
+		Upgrades.push_back(std::move(U));
+	}
+	if (Ships.empty() || Ships[0].Price != 0 || Weapons.empty() || Weapons[0].Price != 0)
+	{
+		Error = "the first ship and the first weapon must be free";
+		return false;
 	}
 	for (const Json& R : EnemyRows.Elements())
 	{
@@ -226,6 +261,7 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 }
 
 const ShipData* GameData::FindShip(const std::string& Name) const { return FindByName(Ships, Name); }
+const WeaponData* GameData::FindWeapon(const std::string& Name) const { return FindByName(Weapons, Name); }
 const BossData* GameData::FindBoss(const std::string& Name) const { return FindByName(Bosses, Name); }
 
 const MissionData* GameData::FindMission(int Number) const

@@ -4,12 +4,13 @@
 #include "GameFramework/GameModeBase.h"
 
 #include "Core/VBMission.h"
+#include "Core/VBProfile.h"
 
 #include "VBGameMode.generated.h"
 
 class AVBWorldView;
 
-/** Loads the game data, runs the current mission and passes the result to the view. */
+/** Loads the game data and the saved profile, and moves between the hangar and missions. */
 UCLASS()
 class VOIDBREAKER_API AVBGameMode : public AGameModeBase
 {
@@ -18,15 +19,32 @@ class VOIDBREAKER_API AVBGameMode : public AGameModeBase
 public:
 	AVBGameMode();
 
+	/** Loads the data. This runs before any player or screen exists. */
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Null if the data could not be loaded. */
+	vb::Profile* GetProfile() { return Profile.Get(); }
+	const vb::GameData& GetData() const { return Data; }
+
+	/** Null while in the hangar. */
+	vb::Mission* GetMission() { return bInMission ? &Mission : nullptr; }
+
+	bool IsInMenu() const { return Profile.IsValid() && !bInMission; }
+	void StartMission(int32 Number);
 	void RestartMission();
+	void OpenHangar();
+
 	void SetMissionPaused(bool bInPaused) { bMissionPaused = bInPaused; }
 	bool IsMissionPaused() const { return bMissionPaused; }
 
-	/** Null until a mission is running. */
-	vb::Mission* GetMission() { return bRunning ? &Mission : nullptr; }
+	/** The ship shown in the hangar. It can be one that the player does not own yet. */
+	int32 GetShownShip() const { return ShownShip; }
+	void ShowShip(int32 Index);
+
+	/** Call after every change to the profile. */
+	void SaveProfile() const;
 
 	/** Shown on screen if the data files are missing or broken. */
 	const FString& GetLoadError() const { return LoadError; }
@@ -35,10 +53,15 @@ public:
 	bool HasMaterials() const;
 
 private:
+	void LoadProfile();
+
 	vb::GameData Data;
 	vb::Mission Mission;
-	bool bRunning = false;
+	TUniquePtr<vb::Profile> Profile;
+	bool bInMission = false;
 	bool bMissionPaused = false;
+	bool bResultSaved = false;
+	int32 ShownShip = 0;
 	FString LoadError;
 
 	UPROPERTY()

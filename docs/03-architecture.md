@@ -21,14 +21,17 @@ The rules advance in fixed steps of 1/60 second. The Unreal layer passes input i
 | Player ship, weapons, enemy AI, boss AI, mission manager, dialogue flow | `Core/VBMission` | Built for mission 1 |
 | Data loading | `Core/VBData`, `Core/VBJson` | Built |
 | Camera | `Core/VBCamera`, `AVBWorldView` | Built |
-| Ship models | `Core/VBMeshes` | Built in code, about 1,700 to 13,000 triangles each |
+| Models: five ships, three enemies, the boss, the hangar | `Core/VBShips`, `Core/VBHangar` | Built in code, about 1,700 to 19,000 triangles each |
 | Textures | `tools/make_textures.py`, `Content/Art` | Built in code |
 | Materials | `Content/Python/init_unreal.py` | Built by the editor when the project first opens |
 | Drawing and effects | `AVBWorldView` | Built |
 | Mission start, restart, pause | `AVBGameMode` | Built |
 | Touch and keyboard input | `AVBPlayerController`, `UVBHudWidget` | Built |
-| HUD, dialogue panel, pause, results | `UVBHudWidget` | Built. Portraits need the owner's art |
-| Economy, hangar, upgrades, saving | Not started | Phase 5 |
+| HUD, dialogue, pause, results | `UVBHudWidget` | Built |
+| Economy, purchases, upgrades, settings, save format | `Core/VBProfile` | Built and tested |
+| Save files, with a check and a backup | `AVBGameMode` | Built |
+| Hangar, weapons, upgrades, missions, settings screens | `VBMenu` | Built |
+| Colours, fonts, icons, frames | `VBStyle`, `tools/make_ui.js` | Built |
 | Audio | Not started | Phase 6 |
 
 Enemy and boss behaviour is in the tested rules, so Unreal's StateTree is not used for it.
@@ -74,14 +77,14 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 
 ## Assets still needed
 
-3D ships, bosses and enemies, portraits cut from the owner's artwork, music, sound effects, and optionally voices. Placeholders will be labelled as placeholders in every phase report.
+3D ships, bosses and enemies, music, sound effects, and optionally voices. Placeholders will be labelled as placeholders in every phase report.
 
 ## Phases and how each one is accepted
 
 | Phase | Done when |
 |---|---|
 | 4 Core gameplay | **In progress.** Mission 1 is playable from briefing to Varkon's defeat, then missions 2 to 6 |
-| 5 Progression | Purchases and upgrades survive a restart, and no purchase is possible without enough points |
+| 5 Progression | **Written, not yet tried in Unreal.** Purchases and upgrades survive a restart, and no purchase is possible without enough points |
 | 6 Cinematics | Opening and every dialogue scene play, skip and auto-advance |
 | 7 Mobile | Holds the frame rate on a real phone, and the APK installs |
 | 8 Testing | All six missions completed in one save, with the brief's checklist recorded |
