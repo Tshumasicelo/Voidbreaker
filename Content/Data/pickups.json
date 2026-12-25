@@ -1,0 +1,8 @@
+[
+  {"Name": "SpeedBoost", "DisplayName": "Speed Booster", "Weight": 15, "Seconds": 8, "Effect": "SpeedMultiplier", "Value": 1.3},
+  {"Name": "ShieldBubble", "DisplayName": "Shield Bubble", "Weight": 15, "Seconds": 6, "Effect": "Invulnerable", "Value": 1},
+  {"Name": "LaserOvercharge", "DisplayName": "Laser Overcharge", "Weight": 15, "Seconds": 10, "Effect": "ExtraShots", "Value": 2},
+  {"Name": "RapidFire", "DisplayName": "Rapid Fire", "Weight": 15, "Seconds": 8, "Effect": "FireRateMultiplier", "Value": 1.5},
+  {"Name": "DoubleDamage", "DisplayName": "Double Damage", "Weight": 10, "Seconds": 8, "Effect": "DamageMultiplier", "Value": 2},
+  {"Name": "HullRepair", "DisplayName": "Hull Repair", "Weight": 30, "Seconds": 0, "Effect": "RestoreHull", "Value": 25}
+]

@@ -1,0 +1,7 @@
+[
+  {"Name": "LaserDamage", "DisplayName": "Laser Damage", "Stat": "Damage", "BonusPerLevel": 0.08, "Costs": [800, 1600, 3000, 5000, 8000]},
+  {"Name": "FireRate", "DisplayName": "Firing Rate", "Stat": "FireRate", "BonusPerLevel": 0.05, "Costs": [800, 1600, 3000, 5000, 8000]},
+  {"Name": "Speed", "DisplayName": "Thrusters", "Stat": "Speed", "BonusPerLevel": 0.03, "Costs": [800, 1600, 3000, 5000, 8000]},
+  {"Name": "Armour", "DisplayName": "Armour", "Stat": "Hull", "BonusPerLevel": 0.1, "Costs": [800, 1600, 3000, 5000, 8000]},
+  {"Name": "ShieldCapacity", "DisplayName": "Shield Capacity", "Stat": "Shield", "BonusPerLevel": 0.1, "Costs": [800, 1600, 3000, 5000, 8000]}
+]

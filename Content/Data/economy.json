@@ -1,0 +1,9 @@
+{
+  "KillPointsFrom": "enemies.json and bosses.json Points x mission PointsScale",
+  "PerformanceBonusMax": 0.25,
+  "ReplayBonusShare": 0.4,
+  "PointsKeptOnFailure": 0.5,
+  "PickupDropChance": 0.18,
+  "ScoreMultiplierMax": 5,
+  "ScoreIsCurrency": false
+}
