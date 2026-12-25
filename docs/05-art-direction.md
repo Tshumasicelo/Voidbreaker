@@ -13,7 +13,7 @@ One look for every screen: a ship's command system. The owner's reference pictur
 | Impacts, warnings, main actions, currency | Orange `#FF8A36`, gold `#FFC45C` |
 | Metal and text | Silver `#B9C7D6`, white `#E6EEF6` |
 
-Red is only for the boss. Player shots are cyan and enemy shots are violet, so they can always be told apart.
+Red and amber mean danger: bosses, beams and machinery. Player shots are cyan and enemy shots are violet, so they can always be told apart.
 
 The code holds these in `VBStyle::Palette()`. Do not type colours anywhere else.
 
@@ -56,9 +56,22 @@ All three use the SIL Open Font License. The licences are in `Content/Art/Fonts`
 | Elite | Eclipse | Grown alien body gripped by curved claws |
 | Elite | Aetherion | Black shards held in the air around a burning core |
 
+## Regions
+
+Each mission has its own sky, light and scenery, so a screenshot shows where it was taken.
+
+| Mission | Sky and light | Scenery |
+|---|---|---|
+| 1 Outer Frontier | Violet nebula, white light | The planet |
+| 2 Crimson Sector | Dark red, warm light | Asteroids |
+| 3 Forgotten Nebula | Deep blue, with radar blackouts | Glowing crystals |
+| 4 Iron Dominion | Black and amber, factory light | Gantries, gate parts, moving machinery |
+| 5 Abyssal Front | Black and green, cold light | Living spires |
+| 6 Void Throne | Pale violet, silver light | Finished gates |
+
 ## Characters
 
-Captain Aspect and Mrs. Michelle appear only in the owner's own artwork, cropped and never redrawn. Briefings and debriefings play over the bridge picture. Boss scenes play in space.
+Captain Aspect and Mrs. Michelle appear only in the owner's own artwork, cropped and never redrawn. Briefings and debriefings play over the bridge picture. Boss scenes play in space. Boss portraits are comic drawings of the game's own models.
 
 ## Limits
 

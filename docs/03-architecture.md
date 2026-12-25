@@ -18,10 +18,13 @@ The rules advance in fixed steps of 1/60 second. The Unreal layer passes input i
 
 | System | Location | State |
 |---|---|---|
-| Player ship, weapons, enemy AI, boss AI, mission manager, dialogue flow | `Core/VBMission` | Built for mission 1 |
+| Mission manager, dialogue flow | `Core/VBMission` | Built and tested |
+| Player ship, weapons, specials, damage | `Core/VBCombat` | Built and tested |
+| Enemy AI, boss AI, hazards | `Core/VBFoes` | Built and tested, for all 8 enemies and 11 bosses |
+| Opening film | `Core/VBOpening`, `AVBWorldView`, `UVBHudWidget` | Built |
 | Data loading | `Core/VBData`, `Core/VBJson` | Built |
 | Camera | `Core/VBCamera`, `AVBWorldView` | Built |
-| Models: five ships, three enemies, the boss, the hangar | `Core/VBShips`, `Core/VBHangar` | Built in code, about 1,700 to 19,000 triangles each |
+| Models: ships, enemies, bosses, scenery, the hangar | `Core/VBShips`, `Core/VBFleet`, `Core/VBHangar` | Built in code, about 1,700 to 19,000 triangles each |
 | Textures | `tools/make_textures.py`, `Content/Art` | Built in code |
 | Materials | `Content/Python/init_unreal.py` | Built by the editor when the project first opens |
 | Drawing and effects | `AVBWorldView` | Built |
@@ -32,7 +35,8 @@ The rules advance in fixed steps of 1/60 second. The Unreal layer passes input i
 | Save files, with a check and a backup | `AVBGameMode` | Built |
 | Hangar, weapons, upgrades, missions, settings screens | `VBMenu` | Built |
 | Colours, fonts, icons, frames | `VBStyle`, `tools/make_ui.js` | Built |
-| Audio | Not started | Phase 6 |
+| Audio | `UVBSounds`, `tools/make_audio.py`, `Content/Audio` | Built |
+| Boss portraits | `tools/make_portraits.py` | Built from pictures of the game's own models |
 
 Enemy and boss behaviour is in the tested rules, so Unreal's StateTree is not used for it.
 
@@ -68,7 +72,7 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 | Textures | 1024 px, 2048 px for bosses, compressed |
 | Projectiles | Pooled, 300 at most. Mission 1 peaks at about 70 |
 | Known gap | Ships use 7 to 13 draw calls each, so busy waves are over the budget. To be measured on a phone and merged in phase 7 |
-| Lights | One directional light and one sky light captured from the nebula |
+| Lights | One directional light and one sky light captured from the sky |
 
 ## Android
 
@@ -77,14 +81,14 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 
 ## Assets still needed
 
-3D ships, bosses and enemies, music, sound effects, and optionally voices. Placeholders will be labelled as placeholders in every phase report.
+None are missing. An artist's models, a composer's music and recorded voices would each raise the quality, and can replace the built ones without changing the rules.
 
 ## Phases and how each one is accepted
 
 | Phase | Done when |
 |---|---|
-| 4 Core gameplay | **In progress.** Mission 1 is playable from briefing to Varkon's defeat, then missions 2 to 6 |
+| 4 Core gameplay | **Written, not yet tried in Unreal.** Missions 1 to 6 are playable from briefing to boss defeat |
 | 5 Progression | **Written, not yet tried in Unreal.** Purchases and upgrades survive a restart, and no purchase is possible without enough points |
-| 6 Cinematics | Opening and every dialogue scene play, skip and auto-advance |
-| 7 Mobile | Holds the frame rate on a real phone, and the APK installs |
+| 6 Cinematics | **Written, not yet tried in Unreal.** Opening and every dialogue scene play, skip and auto-advance |
+| 7 Mobile | **Next.** See `06-android.md`. Holds the frame rate on a real phone, and the APK installs |
 | 8 Testing | All six missions completed in one save, with the brief's checklist recorded |

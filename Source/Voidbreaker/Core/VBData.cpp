@@ -162,6 +162,8 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		S.DisplayName = R["DisplayName"].Str();
 		S.Role = R["Role"].Str();
 		S.Special = R["Special"].Str();
+		S.SpecialName = R["SpecialName"].Str();
+		S.SpecialNote = R["SpecialNote"].Str();
 		S.Tier = R["Tier"].Int(1);
 		S.Price = R["Price"].Int();
 		S.UnlockMission = R["UnlockMission"].Int();

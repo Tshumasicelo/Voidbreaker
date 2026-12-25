@@ -98,6 +98,13 @@ void Mission::Emit(EEvent Type, Vec2 Pos, float Size)
 
 // ---- Mission flow ----
 
+// In place and in view, but not fighting yet.
+void Mission::ShowBoss(const BossData* Which)
+{
+	BeginBoss(Which);
+	Commander.Active = false;
+}
+
 void Mission::Enter(EStage Next)
 {
 	Stage = Next;
@@ -111,15 +118,18 @@ void Mission::Enter(EStage Next)
 		Things.clear();
 		CombatLineTimer = 0;
 		Blackout = BlackoutTimer = 0;
+		Ship.Cloaked = Ship.Phased = Ship.Sieging = false;
+		Ship.SpecialSeconds = 0;
+		Ship.BarrageLeft = 0;
 		EdgeTarget = Data->Combat.FieldHalfWidth;
 	}
 	switch (Next)
 	{
 	case EStage::Intro: Lines = Data->Scene(Info->Number, "Intro"); break;
 	case EStage::Waves: WaveTimer = Data->Combat.WavePause; break;
-	case EStage::MiniIntro: Lines = Data->Scene(Info->Number, "MiniBoss"); break;
+	case EStage::MiniIntro: ShowBoss(Data->FindBoss(Info->MiniBoss)); Lines = Data->Scene(Info->Number, "MiniBoss"); break;
 	case EStage::MiniFight: BeginBoss(Data->FindBoss(Info->MiniBoss)); break;
-	case EStage::BossIntro: Lines = Data->Scene(Info->Number, "BossIntro"); break;
+	case EStage::BossIntro: ShowBoss(Data->FindBoss(Info->Boss)); Lines = Data->Scene(Info->Number, "BossIntro"); break;
 	case EStage::BossFight: BeginBoss(Data->FindBoss(Info->Boss)); break;
 	case EStage::BossDefeat: Lines = Data->Scene(Info->Number, "BossDefeat"); break;
 	case EStage::Complete: Lines = Data->Scene(Info->Number, "Complete"); break;

@@ -22,8 +22,8 @@ Speeds were written per frame and are converted here for 60 frames per second.
 | Score | 50 / 100 / 150, boss 1500 | Kept as base points |
 | Pickups | 18% drop chance: spread or +25 health | Kept, with four more types |
 | Missions, saving, menus | None | New |
-| Sound | Points to four `.wav` files that were not supplied | New audio needed |
-| Art | Shapes drawn in code, no image files | New 3D models needed |
+| Sound | Points to four `.wav` files that were not supplied | 24 effects and 10 music tracks, made by `tools/make_audio.py` |
+| Art | Shapes drawn in code, no image files | 34 models built in code |
 
 ## 2. Bugs not to carry over
 

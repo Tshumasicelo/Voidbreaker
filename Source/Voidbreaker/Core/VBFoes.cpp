@@ -229,7 +229,8 @@ void Mission::BeginBoss(const BossData* Which)
 	{
 		Commander.Parts.push_back({ Part.X, Part.Health, Part.Health });
 	}
-	Commander.Pos = Commander.Prev = { 0.f, Data->Combat.FieldHalfHeight + Which->Radius + SpawnMargin };
+	// It took its place while it was talking, so the fight starts almost at once.
+	Commander.Pos = Commander.Prev = { 0.f, Data->Combat.FieldHalfHeight - Which->Radius - 4.f };
 }
 
 void Mission::EndBoss()

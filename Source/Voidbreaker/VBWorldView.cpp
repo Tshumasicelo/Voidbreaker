@@ -442,6 +442,8 @@ void AVBWorldView::Sync(const vb::Mission& Mission, float DeltaSeconds)
 	SetRegion(Region);
 	SetDarkness(Mission.GetBlackout());
 	DyingSeconds = Mission.GetBoss().Dying || Mission.GetStage() == vb::EStage::BossDefeat ? DyingSeconds + DeltaSeconds : 0.f;
+	Approach = Mission.InBossIntro() && !bWasIntro ? 1.f : Approach * FMath::Exp(-1.5f * DeltaSeconds);
+	bWasIntro = Mission.InBossIntro();
 	UpdateCamera(Mission, DeltaSeconds);
 	ReadEvents(Mission);
 	DrawBackground();
@@ -572,14 +574,14 @@ void AVBWorldView::DrawBoss(const vb::Mission& Mission, float Alpha)
 {
 	const vb::Boss& Boss = Mission.GetBoss();
 	const bool bWreck = Boss.Dying || Mission.GetStage() == vb::EStage::BossDefeat;
-	if (!Boss.Data || (!Boss.Active && !bWreck))
+	if (!Boss.Data || (!Boss.Active && !bWreck && !Mission.InBossIntro()))
 	{
 		return;
 	}
 	const std::string& Name = Boss.Data->Name;
 	const float Fall = FMath::Min(DyingSeconds, 6.f);
 	const float Height = 34.f + FMath::Sin(Clock) * 5.f - Fall * 28.f;
-	const FVector Pos = Smooth(Boss, Alpha, Height);
+	const FVector Pos = Smooth(Boss, Alpha, Height) + FVector(900.0, 0.0, 260.0) * Approach;
 	const FRotator Facing(Fall * -3.f, 180.f, Fall * 9.f);
 
 	if (Name == "Varkon" || Name == "Zerath")
@@ -938,8 +940,15 @@ float AVBWorldView::GetAspect() const
 void AVBWorldView::UpdateCamera(const vb::Mission& Mission, float DeltaSeconds)
 {
 	// Trail slightly behind the ship, so quick moves can be felt.
-	const vb::Vec2 Target = Mission.GetPlayer().Pos;
-	const float Blend = bCameraPlaced ? 1.f - FMath::Exp(-9.f * DeltaSeconds) : 1.f;
+	// While a boss is introduced, the camera drifts toward the middle to show both of them.
+	vb::Vec2 Target = Mission.GetPlayer().Pos;
+	if (Mission.InBossIntro())
+	{
+		Target.X *= 0.3f;
+		FollowRate = 2.5f;
+	}
+	FollowRate = FMath::Min(9.f, FollowRate + 6.f * DeltaSeconds);
+	const float Blend = bCameraPlaced ? 1.f - FMath::Exp(-FollowRate * DeltaSeconds) : 1.f;
 	CameraFocus.X += (Target.X - CameraFocus.X) * Blend;
 	CameraFocus.Y += (Target.Y - CameraFocus.Y) * Blend;
 	bCameraPlaced = true;
@@ -963,7 +972,7 @@ void AVBWorldView::SyncOpening(float Time, float DeltaSeconds)
 	Clock += DeltaSeconds;
 	BeginDraw(false);
 	SetRegion(1);
-	Camera->SetWorldLocationAndRotation(FVector(0.0, 0.0, 120.0), FRotator(-4.f, Time * 0.35f, 0.f));
+	Camera->SetWorldLocationAndRotation(FVector(0.0, 0.0, 120.0), FRotator(-4.f, Time * 0.15f, 0.f));
 	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(24.f)) * GetAspect())));
 	FaceCamera = FRotationMatrix::MakeFromZX(-Camera->GetForwardVector(), Camera->GetUpVector()).Rotator();
 
@@ -971,7 +980,7 @@ void AVBWorldView::SyncOpening(float Time, float DeltaSeconds)
 	const float Dark = Opening::Show(Time, 0.f, Opening::FleetTo, 0.4f);
 	SetDarkness(0.72f * Dark);
 	DrawBackground();
-	TakeModel(EModel::Planet)->SetWorldTransform(FTransform(FRotator(70.f, -126.f, 0.f), FVector(3400.0, 1250.0, -1150.0), FVector(95.0)));
+	TakeModel(EModel::Planet)->SetWorldTransform(FTransform(FRotator(70.f, -126.f, 0.f), FVector(3400.0, 2150.0, -1200.0), FVector(95.0))); // Clear of the title.
 
 	for (int32 i = 0; i < Opening::Signals && Time < Opening::BridgeFrom; ++i)
 	{
@@ -999,7 +1008,7 @@ void AVBWorldView::SyncOpening(float Time, float DeltaSeconds)
 	{
 		// The ship passes under the camera, banks, and becomes a point of light.
 		const float Since = Time - Opening::FlyByFrom;
-		const FVector Pos(-260.0 + Since * Since * 420.0, 90.0 - Since * 60.0, 60.0 + Since * 26.0);
+		const FVector Pos(-120.0 + Since * 260.0 + Since * Since * 160.0, 90.0 - Since * 60.0, 60.0 + Since * 26.0);
 		TakeModel(EModel::Vanguard)->SetWorldTransform(FTransform(FRotator(2.f, -6.f, 26.f - Since * 14.f), Pos, FVector(1.3)));
 	}
 	EndDraw();

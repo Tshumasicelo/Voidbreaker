@@ -486,6 +486,7 @@ static void TestFoes()
 			for (const vb::Enemy& E : M.GetEnemies()) { Types.insert(E.Type); Shielded = Shielded || E.Shielded; }
 			for (const vb::Thing& T : M.GetThings()) { Things.insert(T.Kind); }
 			const vb::Boss& B = M.GetBoss();
+			if (M.InBossIntro()) { EXPECT(B.Data && !B.Active && B.Pos.Y < Data.Combat.FieldHalfHeight && M.GetPlayer().SpecialSeconds <= 0.f && !M.GetPlayer().Sieging); } // In view while it talks.
 			if (B.Active)
 			{
 				Bosses.insert(B.Data->Name);
@@ -503,6 +504,7 @@ static void TestFoes()
 
 static void TestSpecials()
 {
+	for (const vb::ShipData& Ship : Data.Ships) { EXPECT(!Ship.SpecialName.empty() && !Ship.SpecialNote.empty()); }
 	for (const vb::ShipData& Ship : Data.Ships)
 	{
 		// Charge up on the first waves, then compare using the special with not using it.

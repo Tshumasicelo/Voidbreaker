@@ -232,7 +232,7 @@ private:
 	TSharedRef<SWidget> BuildBossBar()
 	{
 		constexpr int32 Segments = 8;
-		const auto Health = [this]() { return Get() ? Get()->GetBoss().Health / Get()->GetBoss().MaxHealth : 0.f; };
+		const auto Health = [this]() { return Get() && Get()->GetBoss().Data ? Get()->GetBoss().Health / Get()->GetBoss().MaxHealth : 0.f; };
 		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 		for (int32 i = 0; i < Segments; ++i)
 		{
@@ -246,7 +246,7 @@ private:
 			Frame(TEXT("PanelBoss"), FMargin(26.f, 14.f), SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					Label([this]() { return Get() ? ToText(Get()->GetBoss().Data->DisplayName) : FText::GetEmpty(); }, Title(17.f), Palette().White)
+					Label([this]() { return Get() && Get()->GetBoss().Data ? ToText(Get()->GetBoss().Data->DisplayName) : FText::GetEmpty(); }, Title(17.f), Palette().White)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(6.f), 0.f, U(4.f))[Row]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
@@ -260,12 +260,16 @@ private:
 		];
 	}
 
-	/** The pause button, or a radio message in its place, clear of the ship and the enemies. */
+	/** The pause button with radio messages under it, clear of the ship and of the boss bar. */
 	TSharedRef<SWidget> BuildTopRight()
 	{
 		const auto Line = [this]() { return InCombat() ? Get()->CombatLine() : nullptr; };
-		return SNew(SHorizontalBox).Visibility_Lambda([this]() { return ShowIf(InCombat()); })
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.f, 0.f, U(12.f), 0.f)
+		return SNew(SVerticalBox).Visibility_Lambda([this]() { return ShowIf(InCombat()); })
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[
+				Button([]() { return Picture(TEXT("Round")); }, 64.f, 64.f, Icon(TEXT("Icon_Pause"), 30.f), [this]() { Game->SetMissionPaused(true); })
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, U(14.f), 0.f, 0.f)
 			[
 				SNew(SBox).WidthOverride(U(360.f)).Visibility_Lambda([Line]() { return ShowIf(Line() != nullptr, EVisibility::HitTestInvisible); })
 				[
@@ -289,10 +293,6 @@ private:
 							]
 						])
 				]
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
-			[
-				Button([]() { return Picture(TEXT("Round")); }, 64.f, 64.f, Icon(TEXT("Icon_Pause"), 30.f), [this]() { Game->SetMissionPaused(true); })
 			];
 	}
 
@@ -400,7 +400,7 @@ private:
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, U(66.f), U(176.f))
 			[
 				RoundButton(Special, 104.f, TEXT("Icon_Special"), [Charged]() { return Picture(Charged() ? TEXT("RoundHot") : TEXT("Round")); },
-					[this, Charged]() { return Charged() ? LOCTEXT("Ready", "READY") : FText::AsPercent(Player() ? Player()->SpecialCharge : 0.f); }, Charged)
+					[this, Charged]() { return Charged() ? ToText(Get()->GetLoadout().Ship.SpecialName) : FText::AsPercent(Player() ? Player()->SpecialCharge : 0.f); }, Charged)
 			]
 		];
 	}

@@ -10,7 +10,7 @@ namespace vb
 {
 struct ShipData
 {
-	std::string Name, DisplayName, Role, Special;
+	std::string Name, DisplayName, Role, Special, SpecialName, SpecialNote;
 	int Tier = 1, Price = 0, UnlockMission = 0;
 	float Hull = 0, Shield = 0, Speed = 0, Damage = 0, FireRate = 0;
 	int Missiles = 0;

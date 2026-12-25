@@ -23,3 +23,6 @@ Thumbs.db
 
 # Generated per machine by the editor's MCP server
 .mcp.json
+
+# Built by the editor from Content/Art and Content/Audio
+Content/Generated/

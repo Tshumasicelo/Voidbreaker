@@ -1,15 +1,16 @@
 # Void Breaker
 
-A 3D top-down space shooter for Android by Aspect Studios, built in Unreal Engine 5.8.
+A 3D space shooter for Android by Aspect Studios, built in Unreal Engine 5.8.
 
-**Status:** The hangar, upgrades, saving and Mission 1 are written. Its rules are tested, but the Unreal project has not been compiled yet. Start with `docs/04-first-run.md`.
+**Status:** All six missions, eleven bosses, the hangar, sound and the opening film are written. The rules are tested, and test players finish the whole campaign. The Unreal project has not been compiled since missions 2 to 6 were added. Start with `docs/04-first-run.md`, then `docs/06-android.md` for the phone.
 
 | Path | Contents |
 |---|---|
-| `docs/` | Inspection, game design, architecture, first run, art direction |
+| `docs/` | Inspection, game design, architecture, first run, art direction, Android |
 | `Content/Data/` | Balance values and all dialogue |
 | `Content/Art/` | Textures from `tools/make_textures.py`, icons and frames from `tools/make_ui.js`, fonts |
-| `Content/Python/` | Builds the Unreal materials when the project first opens |
+| `Content/Audio/` | Music and effects from `tools/make_audio.py` |
+| `Content/Python/` | Builds the Unreal materials and sounds when the project first opens |
 | `Source/Voidbreaker/Core/` | Game rules, progress, camera and 3D models, with no Unreal code |
 | `Source/Voidbreaker/` | Unreal layer: input, drawing, screens, saving |
 | `tests/run.sh` | Tests the rules and data. Needs a C++ compiler, not Unreal |

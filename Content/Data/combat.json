@@ -54,7 +54,7 @@
   "CrusherHalfWidth": 62,
   "CrusherWarn": 1.3,
   "CrusherSeconds": 0.9,
-  "CrusherDamage": 20,
+  "CrusherDamage": 16,
   "PodEvery": 3.4,
   "PodHealth": 70,
   "PodDamage": 12,

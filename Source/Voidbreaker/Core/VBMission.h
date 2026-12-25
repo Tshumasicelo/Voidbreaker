@@ -187,6 +187,8 @@ public:
 
 	// Dialogue. Tapping goes to the next line, and skipping goes to the end of the scene.
 	bool InDialogue() const;
+	// A boss is talking before its fight. GetBoss() is in place but not active.
+	bool InBossIntro() const { return Stage == EStage::MiniIntro || Stage == EStage::BossIntro; }
 	const DialogueLine* CurrentLine() const;
 	void NextLine();
 	void SkipDialogue();
@@ -233,6 +235,7 @@ private:
 	bool StepDive();
 	void StepAttacks(const StageData& Now);
 	void Attack(const AttackData& Item);
+	void ShowBoss(const BossData* Which);
 	void BeginBoss(const BossData* Which);
 	void EndBoss();
 	float AimLimit(float Limit) const { return Ship.Cloaked ? 0.f : Limit; }

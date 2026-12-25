@@ -42,6 +42,16 @@ Attack patterns, phases and defeat animations are in `Content/Data/bosses.json`.
 | Eclipse | 130 | 120 | 350 | 120 | Phase Shift | 40,000 | Mission 4 |
 | Aetherion | 170 | 160 | 370 | 169 | Void Storm | 75,000 | Mission 5 |
 
+Specials charge from kills and boss hits:
+
+| Special | Effect |
+|---|---|
+| Barrage | Three wide waves of laser fire |
+| Cloak | 4.5 s in which enemies cannot aim, and shots hit twice as hard |
+| Siege Beam | 2.6 s of a heavy beam that burns through everything ahead |
+| Phase Shift | 3.2 s of extra speed while nothing can touch the ship |
+| Void Storm | Clears enemy fire and strikes everything in view |
+
 ## Points and upgrades
 
 - **Points** are the only currency. **Score** is separate: it uses the combo multiplier (up to x5) and only counts for Mission Records.
@@ -62,7 +72,18 @@ Simulated average player (60% of shots hit, no replays, spends sensibly):
 
 Aetherion takes about one extra replay after the campaign. Buying everything costs 277,000 points. These figures come from a model and need real playtests.
 
-Mission 1 has also been played 200 times by a bot that reacts about as fast as a person (`tests/run.sh`). It wins every time in about 1 minute 45 seconds, with a boss fight of about 50 seconds, and earns about 7,300 points. A bot that never dodges wins about 3 games in 100.
+Two kinds of test player also play the whole game, from an empty save to the final boss (`tests/run.sh`). Both react about as fast as a person, buy ships and upgrades with what they earn, and retry after a defeat. The careful one dodges well. The casual one makes more mistakes. Ten campaigns each, all finished:
+
+| Mission | Careful: tries, length | Casual: tries, length | Boss fight |
+|---|---|---|---|
+| 1 | 1.0, 1:53 | 1.0, 1:51 | 52 to 54 s |
+| 2 | 1.0, 3:01 | 1.2, 3:02 | 72 s |
+| 3 | 1.0, 4:24 | 1.4, 4:52 | 106 to 133 s |
+| 4 | 1.0, 3:43 | 2.0, 4:01 | 79 to 83 s |
+| 5 | 1.0, 4:07 | 1.6, 3:25 | 62 to 95 s |
+| 6 | 1.0, 4:48 | 2.2, 3:58 | 70 to 78 s |
+
+A player who never dodges won mission 1 in none of 200 games. Test players are not people, so difficulty still needs real playtests.
 
 ## Failure
 
@@ -82,4 +103,8 @@ Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Setti
 
 ## Opening
 
-About 25 seconds, skippable after 3: dark space and one radio ping, six red signals appear, ships pass in silhouette, Captain Aspect and Michelle at the bridge (four lines), title, then "POWERED BY ASPECT STUDIOS" as light on the ship's hull. After the first launch it can be skipped at once.
+31 seconds, timed in `Core/VBOpening.h`: dark space and six radio pings, each with a red signal. The commanders' ships pass in the dark. Captain Aspect and Mrs. Michelle speak on the bridge (four lines). The Vanguard launches, then the title and "POWERED BY ASPECT STUDIOS". On the first launch it can be skipped after 3 seconds, and after that at once.
+
+## Sound
+
+Each region has its own track, and there are tracks for the opening, the hangar, the commanders and the final boss. Music and effects have separate switches in Settings. Everything is made in code, so there are no licences to pay for. Voices are not included.

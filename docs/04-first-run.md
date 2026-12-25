@@ -1,6 +1,6 @@
 # Opening the game for the first time
 
-The hangar and Mission 1 are written but **has not been compiled in Unreal yet**. Expect the first build to need a few fixes.
+The whole game is written. The version with only mission 1 has run on the owner's PC, but **missions 2 to 6, sound and the opening film have not been compiled in Unreal yet**. Expect that build to need a few fixes.
 
 ## You need
 
@@ -12,8 +12,10 @@ The hangar and Mission 1 are written but **has not been compiled in Unreal yet**
 
 1. Open `Voidbreaker.uproject`.
 2. Unreal says that the `Voidbreaker` module is missing and offers to rebuild it. Choose **Yes**. The first build takes several minutes.
-3. Wait for `Void Breaker: textures and materials are ready` in the Output Log (Window > Output Log). The first time, the editor imports the textures and builds the materials, then compiles their shaders.
-4. Press **Play**. The game opens in the hangar. There is no level to open.
+3. Wait for `Void Breaker: textures and materials are ready` in the Output Log (Window > Output Log). The first time, the editor imports the textures and sounds and builds the materials, then compiles their shaders.
+4. Press **Play**. The opening film plays, then the hangar opens. There is no level to open.
+
+**If an earlier version is already on the PC:** close Unreal, pull the new files, delete the folder `Content/Generated`, then start again at step 1. Everything in that folder is rebuilt.
 
 If the build fails, Unreal only shows a short message. To see the errors, right-click `Voidbreaker.uproject`, choose **Generate Visual Studio project files**, open the `.sln` file and build from there.
 
@@ -27,7 +29,8 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 | Fire | Hold FIRE | Hold Space |
 | Missile | MISSILE | E |
 | Shield | SHIELD | Q |
-| Barrage, when charged | BARRAGE | F |
+| The ship's special, when charged | Button with the star | F |
+| Skip the opening film | SKIP | Space or Enter |
 | Next line | Tap | Space or Enter |
 | Pause | PAUSE | P |
 
@@ -41,14 +44,16 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 | Brightness looks right in space and in the hangar | `LightIntensity` and `HangarLightIntensity` in `VBWorldView.h` |
 | Panels, icons and fonts appear | Look for import errors in the Output Log, and check that `Content/Generated/UI` exists |
 | Buy an upgrade, stop, press Play again: it is still there | `SaveProfile` in `VBGameMode.cpp`. The file is `Saved/SaveGames/Profile.sav` |
+| The opening film plays with sound, then the hangar music starts | Look for `Void Breaker` errors in the Output Log, and check that `Content/Generated/Audio` has 34 sounds |
+| Each mission has its own sky, light and music | `SetRegion` in `VBWorldView.cpp`, `Follow` in `VBSounds.cpp` |
+| Beams, shields, black holes and closing walls are visible | `DrawThings` in `VBWorldView.cpp`, and the materials `M_Lane` and `M_Ghost` |
 | Models are solid, not inside out | Triangle direction in `VBMeshes.cpp` |
 | The ship is large in the lower half, with enemies ahead | `Core/VBCamera.h` |
 | Text and buttons are a good size | Sizes in `VBHudWidget.cpp` |
 | On a phone: moving and firing work together | `SVBTouchArea` in `VBHudWidget.cpp` |
 
-## Not in this version
+## Known limits
 
-- Missions 2 to 6
-- Sound and music
-- The opening cinematic
-- Final ship models. The current ones are built in code to follow the combat reference. Models made by an artist or an image-to-3D tool can replace them
+- Models, music and effects are made in code. An artist's or composer's work can replace them.
+- There are no recorded voices.
+- Speed on a phone has not been measured. See `06-android.md`.

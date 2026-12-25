@@ -154,6 +154,11 @@ private:
 	/** The sky and light colours in use. 0 is the hangar. */
 	int32 CurrentRegion = -1;
 	float DyingSeconds = 0.f;
+	/** 1 when a boss first appears, falling to 0 as it glides into place. */
+	float Approach = 0.f;
+	bool bWasIntro = false;
+	/** How closely the camera follows. It eases off while a boss is introduced. */
+	float FollowRate = 9.f;
 	bool bHangarLit = false;
 	float Shake = 0.f;
 	float Clock = 0.f;

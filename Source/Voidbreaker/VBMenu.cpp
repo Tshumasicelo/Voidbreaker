@@ -287,7 +287,25 @@ TSharedRef<SWidget> SVBMenu::BuildShipPanel()
 		+ SVerticalBox::Slot().AutoHeight().Padding(Gap)[StatRow(TEXT("Icon_Shield"), LOCTEXT("Shield", "SHIELD"), &vb::ShipData::Shield, Palette().Cyan)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(Gap)[StatRow(TEXT("Icon_Armour"), LOCTEXT("Armour", "ARMOUR"), &vb::ShipData::Hull, Palette().Silver)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(Gap)[StatRow(TEXT("Icon_Speed"), LOCTEXT("Speed", "SPEED"), &vb::ShipData::Speed, Palette().Blue)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(Gap)[StatRow(TEXT("Icon_Energy"), LOCTEXT("FireRate", "FIRE RATE"), &vb::ShipData::FireRate, Palette().Teal)]);
+		+ SVerticalBox::Slot().AutoHeight().Padding(Gap)[StatRow(TEXT("Icon_Energy"), LOCTEXT("FireRate", "FIRE RATE"), &vb::ShipData::FireRate, Palette().Teal)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(Gap)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Icon(TEXT("Icon_Special"), 32.f)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(U(10.f), 0.f, 0.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(U(210.f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[Label([this]() { return ShownShip() ? ToText(ShownShip()->SpecialName) : FText::GetEmpty(); }, Body(15.f), Palette().Gold)]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Font(Light(14.f)).ColorAndOpacity(Quiet).AutoWrapText(true)
+						.Text_Lambda([this]() { return ShownShip() ? ToText(ShownShip()->SpecialNote) : FText::GetEmpty(); })
+					]
+				]
+			]
+		]);
 }
 
 TSharedRef<SWidget> SVBMenu::BuildShipPicker()
