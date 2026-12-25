@@ -103,6 +103,9 @@ def import_sounds(names):
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
     for name in names:
         sound = unreal.load_asset(f"{FOLDER}/Audio/{name}")
+        if not sound:
+            unreal.log_error(f"Void Breaker: could not import the sound {name}")
+            continue
         sound.set_editor_property("looping", name.startswith("Music_"))
         assets.save_loaded_asset(sound)
 
@@ -294,14 +297,14 @@ def build():
     import_textures()
     if pictures:
         import_pictures(pictures)
-    if sounds:
-        import_sounds(sounds)
     for name in missing:
         try:
             MATERIALS[name](name)
         except Exception as error:  # Report it, remove the half-built material and carry on with the others.
             unreal.log_error(f"Void Breaker: {name} failed: {error}")
             assets.delete_asset(f"{FOLDER}/{name}")
+    if sounds:
+        import_sounds(sounds)
     unreal.log("Void Breaker: textures and materials are ready")
 
 
