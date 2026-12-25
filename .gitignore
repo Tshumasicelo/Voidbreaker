@@ -1,0 +1,25 @@
+# Unreal Engine: generated files, rebuilt by the editor
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# IDE files
+.vs/
+.idea/
+.vscode/
+*.sln
+*.slnx
+*.suo
+*.xcodeproj
+*.xcworkspace
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Generated per machine by the editor's MCP server
+.mcp.json
