@@ -31,6 +31,9 @@ public:
 	/** Shown on screen if the data files are missing or broken. */
 	const FString& GetLoadError() const { return LoadError; }
 
+	/** False if the editor has not built the generated materials yet. */
+	bool HasMaterials() const;
+
 private:
 	vb::GameData Data;
 	vb::Mission Mission;

@@ -174,7 +174,8 @@ public:
 					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)[BuildStatus()]
 					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)[BuildBossBar()]
 					+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top)[BuildTopRight()]
-					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)[BuildStick()]
+					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(20.f, 0.f, 0.f, 104.f)[BuildStick()]
+					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)[BuildShipStatus()]
 					+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)[BuildButtons()]
 				]
 			]
@@ -184,7 +185,7 @@ public:
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Font(Bold(24)).ColorAndOpacity(Style().Red).Visibility(EVisibility::HitTestInvisible)
-				.Text_Lambda([this]() { return Game.IsValid() ? FText::FromString(Game->GetLoadError()) : FText::GetEmpty(); })
+				.Text_Lambda([this]() { return Problem(); })
 			]
 		];
 	}
@@ -222,6 +223,18 @@ public:
 
 private:
 	const vb::Mission* Get() const { return Game.IsValid() ? Game->GetMission() : nullptr; }
+
+	/** Something the player has to fix, shown in the middle of the screen. */
+	FText Problem() const
+	{
+		if (!Game.IsValid())
+		{
+			return FText::GetEmpty();
+		}
+		return Game->HasMaterials() ? FText::FromString(Game->GetLoadError())
+			: LOCTEXT("NoMaterials", "The materials are missing. Stop, restart the editor, wait for\n\"textures and materials are ready\" in the Output Log, then press Play.");
+	}
+
 	bool Paused() const { return Game.IsValid() && Game->IsMissionPaused(); }
 
 	bool InCombat() const
@@ -244,46 +257,90 @@ private:
 		];
 	}
 
+	/** Title, mission, score and multiplier, as in the combat reference. */
 	TSharedRef<SWidget> BuildStatus()
 	{
-		const auto Label = [](const FText& Text) { return SNew(STextBlock).Font(Bold(15)).Text(Text); };
 		return SNew(SVerticalBox)
 			.Visibility_Lambda([this]() { return ShowIf(Get() && !Get()->Finished(), EVisibility::HitTestInvisible); })
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Font(Bold(18)).ColorAndOpacity(Style().Cyan)
+				SNew(STextBlock).Font(Bold(36)).ColorAndOpacity(FromHex(TEXT("D6F1FB"))).Text(LOCTEXT("Title", "VOID BREAKER"))
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 10.f)
+			[
+				SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(FromHex(TEXT("B9D8E6")))
 				.Text_Lambda([this]()
 				{
 					const vb::Mission* M = Get();
-					return M ? FText::Format(LOCTEXT("Mission", "MISSION 0{0}  |  {1}"), M->GetMission().Number, ToText(M->GetMission().DisplayName)) : FText::GetEmpty();
+					return M ? FText::Format(LOCTEXT("Mission", "MISSION 0{0} - {1}"), M->GetMission().Number, ToText(M->GetMission().DisplayName)) : FText::GetEmpty();
 				})
 			]
-			+ SVerticalBox::Slot().AutoHeight()
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
+			[
+				SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(22.f, 8.f))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Bold(14)).ColorAndOpacity(Style().Cyan).Text(LOCTEXT("Score", "SCORE:"))]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Font(Bold(34)).Text_Lambda([this]() { return Get() ? FText::AsNumber(Get()->GetScore()) : FText::GetEmpty(); })
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(34.f, 0.f, 0.f, 0.f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+						[
+							SNew(STextBlock).Font(Bold(32))
+							.Text_Lambda([this]() { return Get() ? FText::Format(LOCTEXT("Multiplier", "x{0}"), Get()->GetMultiplier()) : FText::GetEmpty(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Bold(12)).ColorAndOpacity(Style().Cyan).Text(LOCTEXT("MultiplierLabel", "MULTIPLIER"))]
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
+			[
+				SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(Style().Green).Text_Lambda([this]() { return ActivePickups(); })
+			];
+	}
+
+	TSharedRef<SWidget> StatusRow(const FText& Name, const FLinearColor& Colour, TFunction<float()> Fraction)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(92.f)[SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(Colour).Text(Name)]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Bar(190.f, 18.f, Colour, Fraction)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.f, 0.f, 0.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(66.f)[SNew(STextBlock).Font(Bold(17)).Text_Lambda([Fraction]() { return FText::AsPercent(Fraction()); })]
+			];
+	}
+
+	/** Shield, hull and missiles, below the joystick. */
+	TSharedRef<SWidget> BuildShipStatus()
+	{
+		return SNew(SBorder).BorderImage(&Style().Panel).Padding(FMargin(20.f, 10.f))
+			.Visibility_Lambda([this]() { return ShowIf(InCombat(), EVisibility::HitTestInvisible); })
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()
 				[
-					SNew(STextBlock).Font(Bold(40)).Text_Lambda([this]() { return Get() ? FText::AsNumber(Get()->GetScore()) : FText::GetEmpty(); })
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[StatusRow(LOCTEXT("Shield", "SHIELD"), Style().Cyan, [this]() { return Get() ? Get()->GetPlayer().Shield / Get()->GetPlayer().MaxShield : 0.f; })]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
+					[StatusRow(LOCTEXT("Hull", "HULL"), Style().Green, [this]() { return Get() ? Get()->GetPlayer().Hull / Get()->GetPlayer().MaxHull : 0.f; })]
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(14.f, 0.f, 0.f, 6.f).VAlign(VAlign_Bottom)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16.f, 0.f, 0.f, 0.f)
 				[
-					SNew(STextBlock).Font(Bold(26)).ColorAndOpacity(Style().Gold)
-					.Text_Lambda([this]() { return Get() ? FText::Format(LOCTEXT("Multiplier", "x{0}"), Get()->GetMultiplier()) : FText::GetEmpty(); })
+					SNew(STextBlock).Font(Bold(19))
+					.Text_Lambda([this]() { return FText::Format(LOCTEXT("Missiles", "MISSILES: {0}"), Get() ? Get()->GetPlayer().Missiles : 0); })
 				]
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 2.f)[Label(LOCTEXT("Shield", "SHIELD"))]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				Bar(340.f, 18.f, Style().Cyan, [this]() { return Get() ? Get()->GetPlayer().Shield / Get()->GetPlayer().MaxShield : 0.f; })
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 2.f)[Label(LOCTEXT("Hull", "HULL"))]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				Bar(340.f, 18.f, Style().Green, [this]() { return Get() ? Get()->GetPlayer().Hull / Get()->GetPlayer().MaxHull : 0.f; })
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
-			[
-				SNew(STextBlock).Font(Bold(17)).ColorAndOpacity(Style().Green).Text_Lambda([this]() { return ActivePickups(); })
 			];
 	}
 
@@ -314,17 +371,32 @@ private:
 		return FText::Join(FText::FromString(TEXT("\n")), Lines);
 	}
 
+	/** Eight red segments with the percentage below, as in the combat reference. */
 	TSharedRef<SWidget> BuildBossBar()
 	{
+		constexpr int32 Segments = 8;
+		const auto Health = [this]() { return Get() ? Get()->GetBoss().Health / Get()->GetBoss().MaxHealth : 0.f; };
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (int32 i = 0; i < Segments; ++i)
+		{
+			Row->AddSlot().AutoWidth().Padding(2.f, 0.f)
+			[
+				Bar(76.f, 26.f, Style().Red, [Health, i]() { return Health() * static_cast<float>(Segments) - static_cast<float>(i); })
+			];
+		}
 		return SNew(SVerticalBox)
 			.Visibility_Lambda([this]() { return ShowIf(Get() && Get()->GetBoss().Active, EVisibility::HitTestInvisible); })
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
-				SNew(STextBlock).Font(Bold(24)).Text_Lambda([this]() { return Get() ? ToText(Get()->GetBoss().Data->DisplayName) : FText::GetEmpty(); })
+				SNew(STextBlock).Font(Bold(26)).Text_Lambda([this]() { return Get() ? ToText(Get()->GetBoss().Data->DisplayName) : FText::GetEmpty(); })
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 4.f)
 			[
-				Bar(620.f, 26.f, Style().Red, [this]() { return Get() ? Get()->GetBoss().Health / Get()->GetBoss().MaxHealth : 0.f; })
+				Row
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock).Font(Bold(20)).Text_Lambda([Health]() { return FText::Format(LOCTEXT("BossHealth", "HP {0}"), FText::AsPercent(Health())); })
 			];
 	}
 

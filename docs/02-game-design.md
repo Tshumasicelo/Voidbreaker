@@ -53,7 +53,7 @@ Simulated average player (60% of shots hit, no replays, spends sensibly):
 
 | Mission | Ship owned | Boss fight | Points earned |
 |---|---|---|---|
-| 1 | Vanguard | 60 s | 6,950 |
+| 1 | Vanguard | 80 s | 6,950 |
 | 2 | Vanguard | 76 s | 12,001 |
 | 3 | Phantom | 85 s | 16,697 |
 | 4 | Nova | 101 s | 24,976 |
@@ -62,11 +62,15 @@ Simulated average player (60% of shots hit, no replays, spends sensibly):
 
 Aetherion takes about one extra replay after the campaign. Buying everything costs 277,000 points. These figures come from a model and need real playtests.
 
-Mission 1 has also been played 200 times by a bot that reacts about as fast as a person (`tests/run.sh`). It wins every time in about two minutes, with a boss fight of about one minute, and earns about 7,600 points. A bot that never dodges wins about one game in ten.
+Mission 1 has also been played 200 times by a bot that reacts about as fast as a person (`tests/run.sh`). It wins every time in about 1 minute 45 seconds, with a boss fight of about 50 seconds, and earns about 7,300 points. A bot that never dodges wins about 3 games in 100.
 
 ## Failure
 
 The mission restarts from its beginning. The player **keeps 50% of the kill points** from the attempt and loses the clear bonus. Ships, upgrades and unlocked missions are never lost. The defeat screen states both amounts.
+
+## Camera
+
+Low, behind and above the ship, matching the combat reference. The ship stays large in the lower half of the screen, enemies dive in from the far side, and the boss fills the top. Everything is modelled in 3D. Movement is on one plane, so shots always line up with targets.
 
 ## Controls
 

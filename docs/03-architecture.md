@@ -21,7 +21,10 @@ The rules advance in fixed steps of 1/60 second. The Unreal layer passes input i
 | Player ship, weapons, enemy AI, boss AI, mission manager, dialogue flow | `Core/VBMission` | Built for mission 1 |
 | Data loading | `Core/VBData`, `Core/VBJson` | Built |
 | Camera | `Core/VBCamera`, `AVBWorldView` | Built |
-| Drawing and effects | `Core/VBMeshes`, `AVBWorldView` | Built with generated models |
+| Ship models | `Core/VBMeshes` | Built in code, about 1,700 to 13,000 triangles each |
+| Textures | `tools/make_textures.py`, `Content/Art` | Built in code |
+| Materials | `Content/Python/init_unreal.py` | Built by the editor when the project first opens |
+| Drawing and effects | `AVBWorldView` | Built |
 | Mission start, restart, pause | `AVBGameMode` | Built |
 | Touch and keyboard input | `AVBPlayerController`, `UVBHudWidget` | Built |
 | HUD, dialogue panel, pause, results | `UVBHudWidget` | Built. Portraits need the owner's art |
@@ -61,8 +64,8 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 | Player ship / enemy / boss | 8,000 / 1,500 / 25,000 triangles |
 | Textures | 1024 px, 2048 px for bosses, compressed |
 | Projectiles | Pooled, 300 at most. Mission 1 peaks at about 70 |
-| Known gap | Generated ships use 4 to 6 draw calls each. Imported models with one material will fix this |
-| Lights | One directional light. Glow is faked with textures |
+| Known gap | Ships use 7 to 13 draw calls each, so busy waves are over the budget. To be measured on a phone and merged in phase 7 |
+| Lights | One directional light and one sky light captured from the nebula |
 
 ## Android
 

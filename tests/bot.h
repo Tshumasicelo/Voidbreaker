@@ -45,7 +45,10 @@ struct Bot
 		}
 		if (Lowest > 1e8f && M.GetBoss().Active)
 		{
-			TargetX = M.GetBoss().Pos.X;
+			// Any part of the hull will do, so only move if the ship is not under it.
+			const vb::Boss& Boss = M.GetBoss();
+			const float Reach = Boss.Data->HalfLength * 0.8f;
+			TargetX = std::fmax(Boss.Pos.X - Reach, std::fmin(Boss.Pos.X + Reach, P.Pos.X));
 		}
 		const float ToTarget = TargetX - P.Pos.X;
 		float X = ToTarget / 60.f;

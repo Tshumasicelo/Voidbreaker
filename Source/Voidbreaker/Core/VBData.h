@@ -29,7 +29,8 @@ struct BossData
 	int Points = 0, Phases = 1;
 
 	// Combat values. Radius is 0 until the boss has been built.
-	float Radius = 0, Speed = 0, ContactDamage = 0, ShotDamage = 0, Warning = 0, EscortInterval = 0;
+	// The hull is a long capsule across the field, reaching HalfLength to each side.
+	float Radius = 0, HalfLength = 0, Speed = 0, ContactDamage = 0, ShotDamage = 0, Warning = 0, EscortInterval = 0;
 	std::vector<float> FanShots, FanInterval, BulletSpeed, AimDegrees; // One value per phase.
 	std::vector<float> AimLead; // 0 aims at the player, 1 at where the player will be when the shot arrives.
 	std::string EscortEnemy;
@@ -71,6 +72,7 @@ struct DialogueLine
 struct CombatData
 {
 	float FieldHalfWidth, FieldHalfHeight;
+	float PlayerForwardLimit; // How far up the field the player can fly.
 	float PlayerRadius, PlayerResponse, HitInvulnerableSeconds;
 	float ShieldRegenDelay, ShieldRegenPerSecond;
 	float BulletSpeed, BulletRadius, EnemyBulletRadius, SpreadDegrees;

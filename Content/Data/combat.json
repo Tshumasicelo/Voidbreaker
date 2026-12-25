@@ -1,6 +1,7 @@
 {
   "FieldHalfWidth": 640,
   "FieldHalfHeight": 360,
+  "PlayerForwardLimit": 60,
   "PlayerRadius": 14,
   "PlayerResponse": 14,
   "HitInvulnerableSeconds": 0.4,

@@ -43,6 +43,11 @@ void AVBGameMode::BeginPlay()
 	RestartMission();
 }
 
+bool AVBGameMode::HasMaterials() const
+{
+	return !View || View->HasMaterials();
+}
+
 void AVBGameMode::RestartMission()
 {
 	std::string Error;

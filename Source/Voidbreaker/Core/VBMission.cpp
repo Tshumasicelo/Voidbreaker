@@ -41,6 +41,13 @@ bool Touching(Vec2 A, float RadiusA, Vec2 B, float RadiusB)
 	return X * X + Y * Y < R * R;
 }
 
+bool TouchingBoss(Vec2 Pos, float Radius, const Boss& B)
+{
+	const float Reach = B.Data->HalfLength;
+	const Vec2 Nearest{ std::min(B.Pos.X + Reach, std::max(B.Pos.X - Reach, Pos.X)), B.Pos.Y };
+	return Touching(Pos, Radius, Nearest, B.Data->Radius);
+}
+
 // 0 degrees points up the field and positive angles turn to the right.
 Vec2 Aim(float Degrees, float Speed)
 {
@@ -382,9 +389,9 @@ void Mission::StepPlayer(const Input& In)
 	Ship.Velocity.X += (Move.X * Speed - Ship.Velocity.X) * Blend;
 	Ship.Velocity.Y += (Move.Y * Speed - Ship.Velocity.Y) * Blend;
 	Ship.Prev = Ship.Pos;
-	const float LimitX = C.FieldHalfWidth - 24.f, LimitY = C.FieldHalfHeight - 24.f;
+	const float LimitX = C.FieldHalfWidth - 24.f, LimitBack = C.FieldHalfHeight - 24.f;
 	Ship.Pos.X = std::min(LimitX, std::max(-LimitX, Ship.Pos.X + Ship.Velocity.X * StepSeconds));
-	Ship.Pos.Y = std::min(LimitY, std::max(-LimitY, Ship.Pos.Y + Ship.Velocity.Y * StepSeconds));
+	Ship.Pos.Y = std::min(C.PlayerForwardLimit, std::max(-LimitBack, Ship.Pos.Y + Ship.Velocity.Y * StepSeconds));
 
 	if (In.Fire)
 	{
@@ -527,7 +534,7 @@ void Mission::StepBoss()
 	}
 	const size_t P = static_cast<size_t>(B.Phase);
 
-	const float Limit = C.FieldHalfWidth - Kind.Radius - 180.f; // Stays clear of the status bars in the corner.
+	const float Limit = std::max(0.f, C.FieldHalfWidth - Kind.HalfLength - Kind.Radius - 100.f);
 	B.Pos.X += B.Direction * Kind.Speed * StepSeconds;
 	if (std::fabs(B.Pos.X) >= Limit)
 	{
@@ -547,13 +554,14 @@ void Mission::StepBoss()
 		B.Warned = false;
 		const int Shots = static_cast<int>(Kind.FanShots[P]);
 		const float Arrival = std::max(0.f, B.Pos.Y - Ship.Pos.Y) / Kind.BulletSpeed[P];
-		const Vec2 Target{ Ship.Pos.X + Ship.Velocity.X * Arrival * Kind.AimLead[P], Ship.Pos.Y };
-		const float Centre = AimDown(B.Pos, Target, Kind.AimDegrees[P]);
 		for (int i = 0; i < Shots; ++i)
 		{
 			const float Slot = static_cast<float>(i) - static_cast<float>(Shots - 1) * 0.5f;
-			const Vec2 Muzzle{ B.Pos.X + Slot * 30.f, B.Pos.Y - Kind.Radius * 0.7f };
-			AddBullet(EShot::Enemy, Muzzle, Aim(Centre - Slot * 10.f, Kind.BulletSpeed[P]), Kind.ShotDamage, C.EnemyBulletRadius * 1.4f);
+			const Vec2 Muzzle{ B.Pos.X + Slot * 2.f * Kind.HalfLength / static_cast<float>(Shots), B.Pos.Y - Kind.Radius * 0.7f };
+			// The guns share the work: the first aims at the player and the last aims furthest ahead.
+			const float Lead = Kind.AimLead[P] * static_cast<float>(i) / static_cast<float>(std::max(1, Shots - 1));
+			const Vec2 Target{ Ship.Pos.X + Ship.Velocity.X * Arrival * Lead, Ship.Pos.Y };
+			AddBullet(EShot::Enemy, Muzzle, Aim(AimDown(Muzzle, Target, Kind.AimDegrees[P]), Kind.BulletSpeed[P]), Kind.ShotDamage, C.EnemyBulletRadius * 1.4f);
 		}
 		Emit(EEvent::EnemyShot, B.Pos);
 	}
@@ -695,7 +703,7 @@ void Mission::Collide()
 			}
 		}
 		if (B.Alive && Commander.Active && !Commander.Entering && Commander.Health > 0.f
-			&& Touching(B.Pos, B.Radius, Commander.Pos, Commander.Data->Radius))
+			&& TouchingBoss(B.Pos, B.Radius, Commander))
 		{
 			B.Alive = false;
 			Emit(EEvent::Hit, B.Pos);
@@ -713,7 +721,7 @@ void Mission::Collide()
 			DamagePlayer(Kind.ContactDamage);
 		}
 	}
-	if (Commander.Active && Touching(Commander.Pos, Commander.Data->Radius, Ship.Pos, C.PlayerRadius))
+	if (Commander.Active && TouchingBoss(Ship.Pos, C.PlayerRadius, Commander))
 	{
 		DamagePlayer(Commander.Data->ContactDamage);
 	}

@@ -8,7 +8,9 @@ A 3D top-down space shooter for Android by Aspect Studios, built in Unreal Engin
 |---|---|
 | `docs/` | Inspection, game design, architecture, first run |
 | `Content/Data/` | Balance values and all dialogue |
-| `Source/Voidbreaker/Core/` | Game rules and generated models, with no Unreal code |
+| `Content/Art/` | Textures, painted by `tools/make_textures.py` |
+| `Content/Python/` | Builds the Unreal materials when the project first opens |
+| `Source/Voidbreaker/Core/` | Game rules, camera and 3D models, with no Unreal code |
 | `Source/Voidbreaker/` | Unreal layer: input, drawing, HUD |
 | `tests/run.sh` | Tests the rules and data. Needs a C++ compiler, not Unreal |
 | `legacy/` | The original HTML game, kept unchanged |

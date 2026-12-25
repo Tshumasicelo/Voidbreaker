@@ -12,7 +12,8 @@ Mission 1 is written but **has not been compiled in Unreal yet**. Expect the fir
 
 1. Open `Voidbreaker.uproject`.
 2. Unreal says that the `Voidbreaker` module is missing and offers to rebuild it. Choose **Yes**. The first build takes several minutes.
-3. Press **Play**. The game starts on its own. There is no level to open.
+3. Wait for `Void Breaker: textures and materials are ready` in the Output Log (Window > Output Log). The first time, the editor imports the textures and builds the materials, then compiles their shaders.
+4. Press **Play**. The game starts on its own. There is no level to open.
 
 If the build fails, Unreal only shows a short message. To see the errors, right-click `Voidbreaker.uproject`, choose **Generate Visual Studio project files**, open the `.sln` file and build from there.
 
@@ -34,10 +35,12 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 
 | Check | If it is wrong |
 |---|---|
-| Ships are coloured, not grey | `BasicShapeMaterial` may not have a `Color` setting in this engine version |
+| Ships have metal panels, not flat colours | A material failed to build. Look for `Void Breaker` errors in the Output Log, and fix `Content/Python/init_unreal.py` |
+| Engines and lasers glow | Bloom settings in `VBWorldView.cpp` |
+| Panel lines look pressed in, not raised | Flip the green channel in the two `_Normal` textures |
 | Brightness looks right | Change `LightIntensity` in `VBWorldView.h` |
 | Models are solid, not inside out | Triangle direction in `VBMeshes.cpp` |
-| The whole field fits, with the ship near the bottom | `UpdateCamera` in `VBWorldView.cpp` |
+| The ship is large in the lower half, with enemies ahead | `Core/VBCamera.h` |
 | Text and buttons are a good size | Sizes in `VBHudWidget.cpp` |
 | On a phone: moving and firing work together | `SVBTouchArea` in `VBHudWidget.cpp` |
 
@@ -47,4 +50,4 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 - Hangar, purchases, upgrades and saving, so points are shown but not kept
 - Sound and music
 - Character portraits and the opening cinematic
-- Final ship models. These are generated stand-ins based on the hangar art
+- Final ship models. The current ones are built in code to follow the combat reference. Models made by an artist or an image-to-3D tool can replace them

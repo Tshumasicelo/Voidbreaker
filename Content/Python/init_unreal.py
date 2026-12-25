@@ -1,0 +1,227 @@
+"""Builds the game's textures and materials the first time the project opens in the editor.
+
+Unreal runs this file by itself at start-up. It imports the pictures in Content/Art and creates the
+materials in /Game/Generated. Later starts skip anything that already exists.
+
+To rebuild everything, delete the Generated folder in the Content Browser and restart the editor.
+"""
+import os
+
+import unreal
+
+FOLDER = "/Game/Generated"
+ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Art")
+
+lib = unreal.MaterialEditingLibrary
+assets = unreal.EditorAssetLibrary
+
+# Name: (is colour, is normal map)
+TEXTURES = {
+    "Hull_Colour": (True, False), "Hull_Normal": (False, True), "Hull_Lights": (True, False),
+    "Alien_Colour": (True, False), "Alien_Normal": (False, True), "Alien_Lights": (True, False),
+    "Nebula": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False),
+}
+
+
+def import_textures():
+    tasks = []
+    for name in TEXTURES:
+        if assets.does_asset_exist(f"{FOLDER}/{name}"):
+            continue
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", os.path.join(ART, name + ".png"))
+        task.set_editor_property("destination_path", FOLDER)
+        task.set_editor_property("destination_name", name)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", False)
+        tasks.append(task)
+    if not tasks:
+        return
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for name, (is_colour, is_normal) in TEXTURES.items():
+        texture = unreal.load_asset(f"{FOLDER}/{name}")
+        texture.set_editor_property("srgb", is_colour)
+        if is_normal:
+            texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        assets.save_loaded_asset(texture)
+
+
+class Graph:
+    """A short way to write a material's node graph."""
+
+    def __init__(self, name, unlit=False, additive=False, two_sided=False):
+        tools = unreal.AssetToolsHelpers.get_asset_tools()
+        self.material = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+        if unlit:
+            self.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        if additive:
+            self.material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+        self.material.set_editor_property("two_sided", two_sided)
+        self.count = 0
+
+    def node(self, kind, **properties):
+        self.count += 1
+        made = lib.create_material_expression(self.material, kind, -1400 + 220 * (self.count % 6), 160 * (self.count // 6))
+        for key, value in properties.items():
+            made.set_editor_property(key, value)
+        return made
+
+    def join(self, source, target, pin, output=""):
+        if not lib.connect_material_expressions(source, output, target, pin):
+            raise RuntimeError(f"{self.material.get_name()}: cannot connect pin '{pin}'")
+        return target
+
+    def scalar(self, name, value):
+        return self.node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=value)
+
+    def colour(self, name="Color"):
+        return self.node(unreal.MaterialExpressionVectorParameter, parameter_name=name, default_value=unreal.LinearColor(1, 1, 1, 1))
+
+    def constant(self, value):
+        return self.node(unreal.MaterialExpressionConstant, r=value)
+
+    def picture(self, name, default, normal=False, uv=None):
+        sampler = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL if normal else unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+        made = self.node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name=name,
+                         texture=unreal.load_asset(f"{FOLDER}/{default}"), sampler_type=sampler)
+        if uv:
+            self.join(uv, made, "UVs")
+        return made
+
+    def multiply(self, a, b, a_out=""):
+        made = self.node(unreal.MaterialExpressionMultiply)
+        self.join(a, made, "A", a_out)
+        return self.join(b, made, "B")
+
+    def add(self, a, b):
+        made = self.node(unreal.MaterialExpressionAdd)
+        self.join(a, made, "A")
+        return self.join(b, made, "B")
+
+    def invert(self, a):
+        return self.join(a, self.node(unreal.MaterialExpressionOneMinus), "")
+
+    def power(self, base, exponent):
+        made = self.node(unreal.MaterialExpressionPower)
+        self.join(base, made, "Base")
+        return self.join(exponent, made, "Exp")
+
+    def edge(self, exponent):
+        """0 where the surface faces the camera, up to 1 at its outline."""
+        return self.node(unreal.MaterialExpressionFresnel, exponent=exponent, base_reflect_fraction=0.0)
+
+    def along(self):
+        """The V texture coordinate."""
+        uv = self.node(unreal.MaterialExpressionTextureCoordinate)
+        return self.join(uv, self.node(unreal.MaterialExpressionComponentMask, r=False, g=True, b=False, a=False), "")
+
+    def output(self, source, target, output=""):
+        if not lib.connect_material_property(source, output, target):
+            raise RuntimeError(f"{self.material.get_name()}: cannot connect an output")
+
+    def finish(self):
+        lib.recompile_material(self.material)
+        assets.save_loaded_asset(self.material)
+
+
+def build_hull(name):
+    """Painted metal. The game swaps in the alien textures for alien ships."""
+    g = Graph(name)
+    paint = g.multiply(g.picture("PanelColour", "Hull_Colour"), g.colour(), "RGB")
+    g.output(paint, unreal.MaterialProperty.MP_BASE_COLOR)
+    g.output(g.picture("PanelNormal", "Hull_Normal", normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
+    g.output(g.scalar("Metallic", 0.35), unreal.MaterialProperty.MP_METALLIC)
+    g.output(g.scalar("Roughness", 0.48), unreal.MaterialProperty.MP_ROUGHNESS)
+    lights = g.multiply(g.picture("PanelLights", "Hull_Lights"), g.scalar("LightStrength", 6.0), "RGB")
+    # A little light of its own keeps the shaded side visible against black space.
+    g.output(g.add(lights, g.multiply(paint, g.scalar("Fill", 0.12))), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_glass(name):
+    g = Graph(name)
+    g.output(g.colour(), unreal.MaterialProperty.MP_BASE_COLOR)
+    g.output(g.constant(0.9), unreal.MaterialProperty.MP_METALLIC)
+    g.output(g.constant(0.08), unreal.MaterialProperty.MP_ROUGHNESS)
+    g.finish()
+
+
+def build_glow(name):
+    g = Graph(name, unlit=True)
+    g.output(g.multiply(g.colour(), g.scalar("Strength", 6.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_flame(name):
+    """Flames and laser beams: brightest at the start and along the middle, fading to nothing."""
+    g = Graph(name, unlit=True, additive=True)
+    length = g.power(g.invert(g.along()), g.scalar("Fade", 1.6))
+    middle = g.power(g.invert(g.edge(1.0)), g.constant(1.8))
+    shape = g.multiply(length, middle)
+    core = g.multiply(g.power(shape, g.constant(3.0)), g.constant(0.8))  # White-hot centre.
+    light = g.multiply(g.add(g.multiply(g.colour(), g.constant(1.0)), core), shape)
+    g.output(g.multiply(light, g.scalar("Strength", 4.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_sprite(name):
+    """A flat picture made of light. Scale and offset choose one frame of a sheet."""
+    g = Graph(name, unlit=True, additive=True, two_sided=True)
+    uv = g.multiply(g.node(unreal.MaterialExpressionTextureCoordinate), g.scalar("Scale", 1.0))
+    offset = g.node(unreal.MaterialExpressionAppendVector)
+    g.join(g.scalar("OffsetU", 0.0), offset, "A")
+    g.join(g.scalar("OffsetV", 0.0), offset, "B")
+    picture = g.picture("Picture", "Flare", uv=g.add(uv, offset))
+    g.output(g.multiply(g.multiply(picture, g.colour(), "RGB"), g.scalar("Strength", 2.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_shield(name):
+    """An energy bubble: a bright outline with lightning across it."""
+    g = Graph(name, unlit=True, additive=True)
+    rim = g.edge(2.5)
+    veins = g.multiply(g.picture("Veins", "Energy"), g.add(rim, g.constant(0.25)), "RGB")
+    light = g.multiply(g.add(veins, g.multiply(rim, g.constant(1.5))), g.colour())
+    g.output(g.multiply(light, g.scalar("Strength", 2.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_sky(name):
+    g = Graph(name, unlit=True, two_sided=True)
+    g.output(g.multiply(g.picture("Picture", "Nebula"), g.scalar("Strength", 1.0), "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+MATERIALS = {
+    "M_Hull": build_hull, "M_Glass": build_glass, "M_Glow": build_glow, "M_Flame": build_flame,
+    "M_Sprite": build_sprite, "M_Shield": build_shield, "M_Sky": build_sky,
+}
+
+
+def build():
+    missing = [name for name in MATERIALS if not assets.does_asset_exist(f"{FOLDER}/{name}")]
+    if not missing and all(assets.does_asset_exist(f"{FOLDER}/{name}") for name in TEXTURES):
+        return
+    unreal.log("Void Breaker: building textures and materials")
+    import_textures()
+    for name in missing:
+        try:
+            MATERIALS[name](name)
+        except Exception as error:  # Report it, remove the half-built material and carry on with the others.
+            unreal.log_error(f"Void Breaker: {name} failed: {error}")
+            assets.delete_asset(f"{FOLDER}/{name}")
+    unreal.log("Void Breaker: textures and materials are ready")
+
+
+def when_ready(_delta):
+    """Waits until the editor has finished finding the project's files."""
+    if unreal.AssetRegistryHelpers.get_asset_registry().is_loading_assets():
+        return
+    unreal.unregister_slate_post_tick_callback(handle)
+    build()
+
+
+# Packaging and other command-line runs have no editor window to wait for.
+if not unreal.SystemLibrary.is_unattended():
+    handle = unreal.register_slate_post_tick_callback(when_ready)

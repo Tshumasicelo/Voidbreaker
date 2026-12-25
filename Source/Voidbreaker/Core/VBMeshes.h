@@ -1,8 +1,9 @@
-// Low-poly ships built in code, so the game has models before any art is imported.
+// The 3D models, built in code and textured with the images in Content/Art.
 //
 // Uses Unreal's axes: X forward, Y right, Z up, with Unreal's triangle winding.
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 namespace vb
@@ -17,19 +18,28 @@ struct Colour
 	float R = 1, G = 1, B = 1; // Linear.
 };
 
-// One colour of a model. Every three positions make a flat-shaded triangle.
+enum class ESurface : uint8_t
+{
+	Hull,  // Painted metal panels.
+	Alien, // Dark metal panels with small lights.
+	Glass,
+	Glow,  // Solid light, such as an engine core.
+	Flame, // See-through light that fades from V = 0 to V = 1.
+	Sky,
+};
+
+// The part of a model that shares one surface and colour. Every three points make a triangle.
 struct MeshSection
 {
+	ESurface Surface = ESurface::Hull;
 	Colour Tint;
 	std::vector<Vec3> Positions, Normals;
+	std::vector<float> U, V;
 };
 
 using Mesh = std::vector<MeshSection>;
 
-enum class EModel { Vanguard, Scout, Fighter, Bulwark, Varkon, Asteroid, Planet, Stars, Backdrop, Count };
-
-// The star field repeats after this distance along X, so two copies can scroll forever.
-constexpr float StarFieldLength = 2400.f;
+enum class EModel { Vanguard, Scout, Fighter, Bulwark, Dreadnought, Missile, Beam, Asteroid, Planet, Sky, Count };
 
 Mesh BuildModel(EModel Model);
 }

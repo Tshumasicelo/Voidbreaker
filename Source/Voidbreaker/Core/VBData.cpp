@@ -17,7 +17,7 @@ struct CombatField
 #define VB_FIELD(Member) { #Member, &CombatData::Member }
 const CombatField CombatFields[] = {
 	VB_FIELD(FieldHalfWidth), VB_FIELD(FieldHalfHeight),
-	VB_FIELD(PlayerRadius), VB_FIELD(PlayerResponse), VB_FIELD(HitInvulnerableSeconds),
+	VB_FIELD(PlayerForwardLimit), VB_FIELD(PlayerRadius), VB_FIELD(PlayerResponse), VB_FIELD(HitInvulnerableSeconds),
 	VB_FIELD(ShieldRegenDelay), VB_FIELD(ShieldRegenPerSecond),
 	VB_FIELD(BulletSpeed), VB_FIELD(BulletRadius), VB_FIELD(EnemyBulletRadius), VB_FIELD(SpreadDegrees),
 	VB_FIELD(MissileDamage), VB_FIELD(MissileSpeed), VB_FIELD(MissileTurnDegrees), VB_FIELD(MissileCooldown), VB_FIELD(MissilesPerWave),
@@ -128,6 +128,7 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		if (!T.IsNull())
 		{
 			B.Radius = T["Radius"].Num();
+			B.HalfLength = T["HalfLength"].Num();
 			B.Speed = T["Speed"].Num();
 			B.ContactDamage = T["ContactDamage"].Num();
 			B.ShotDamage = T["ShotDamage"].Num();

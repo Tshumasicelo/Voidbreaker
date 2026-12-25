@@ -237,7 +237,7 @@ static void TestInvariantsAndReplay()
 	{
 		const vb::Player& P = M.GetPlayer();
 		EXPECT(P.Hull >= 0 && P.Hull <= P.MaxHull && P.Shield >= 0 && P.Shield <= P.MaxShield); // The original let health pass 100.
-		EXPECT(std::fabs(P.Pos.X) <= 616.f && std::fabs(P.Pos.Y) <= 336.f);
+		EXPECT(std::fabs(P.Pos.X) <= 616.f && P.Pos.Y >= -336.f && P.Pos.Y <= 60.f);
 		EXPECT(M.GetMultiplier() >= 1 && M.GetMultiplier() <= 5 && P.Missiles >= 0 && P.Missiles <= P.MaxMissiles);
 		std::set<int> Ids;
 		for (const vb::Enemy& E : M.GetEnemies()) { EXPECT(E.Health > 0 && Ids.insert(E.Id).second); }
@@ -287,27 +287,24 @@ static void TestBalance()
 	EXPECT(BossSeconds / N >= 35.f && BossSeconds / N <= 120.f);
 }
 
-static void TestCameraShowsWholeField()
+static void TestCameraFraming()
 {
+	const vb::CombatData& C = Data.Combat;
 	for (const float Aspect : { 4.f / 3.f, 16.f / 9.f, 19.5f / 9.f, 21.f / 9.f })
 	{
-		const vb::CameraView V = vb::FitCamera(640, 360, Aspect, 20, 1600);
-		const float Pitch = V.PitchDown * 3.14159265f / 180.f, TanX = std::tan(V.FieldOfView * 3.14159265f / 360.f);
-		float Widest = 0;
-		for (const float X : { -640.f, 640.f })
+		for (float X = -616; X <= 616; X += 77)
 		{
-			for (const float Y : { -360.f, 360.f })
+			for (float Y = -336; Y <= C.PlayerForwardLimit; Y += 44)
 			{
-				// Camera at (-Back, Height) looking forward and down, in the plane of Y and height.
-				const float F = Y + V.Back, D = V.Height;
-				const float Depth = F * std::cos(Pitch) + D * std::sin(Pitch);
-				const float Up = F * std::sin(Pitch) - D * std::cos(Pitch);
-				const float SX = std::fabs(X) / Depth / TanX, SY = std::fabs(Up) / Depth / TanX * Aspect;
-				EXPECT(SX <= 1.001f && SY <= 1.001f);
-				Widest = std::max(Widest, std::max(SX, SY));
+				const vb::CameraView V = vb::FollowCamera({ X, Y }, C, Aspect);
+				// The ship is always fully visible, in the lower half of the screen.
+				const vb::ScreenPoint Ship = vb::Project(V, X, Y, 0, Aspect);
+				EXPECT(std::fabs(Ship.X) < 0.75f && Ship.Y > -0.9f && Ship.Y < 0.f);
+				// The far edge of the field, where enemies arrive, is visible above it.
+				const vb::ScreenPoint Far = vb::Project(V, V.X, C.FieldHalfHeight, 0, Aspect);
+				EXPECT(Far.Y > Ship.Y + 0.25f && Far.Y < 0.8f);
 			}
 		}
-		EXPECT(Widest > 0.99f); // And no more than it has to.
 	}
 }
 
@@ -330,7 +327,7 @@ static void TestModels()
 				EXPECT((U.Y * V.Z - U.Z * V.Y) * N.X + (U.Z * V.X - U.X * V.Z) * N.Y + (U.X * V.Y - U.Y * V.X) * N.Z < 0);
 			}
 		}
-		EXPECT(Triangles < 8000);
+		EXPECT(Triangles < 20000);
 	}
 }
 
@@ -353,7 +350,7 @@ int main(int Count, char** Arguments)
 		{ "Same at any refresh rate", TestSameAtAnyRefreshRate },
 		{ "Defeat and restart", TestDefeatAndRestart },
 		{ "Limits and repeatability", TestInvariantsAndReplay },
-		{ "Camera shows the whole field", TestCameraShowsWholeField },
+		{ "Camera framing", TestCameraFraming },
 		{ "Models", TestModels },
 		{ "Balance", TestBalance },
 	};

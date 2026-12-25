@@ -12,24 +12,26 @@ class UCameraComponent;
 class UDirectionalLightComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UMeshComponent;
 class UProceduralMeshComponent;
+class USkyLightComponent;
 class UStaticMesh;
-class UStaticMeshComponent;
+class UTexture;
 
-/** Reusable copies of one model or one simple shape. */
+/** Reusable copies of one model or effect. */
 USTRUCT()
 struct FVBPool
 {
 	GENERATED_BODY()
 
 	UPROPERTY()
-	TArray<TObjectPtr<USceneComponent>> Items;
+	TArray<TObjectPtr<UMeshComponent>> Items;
 
 	int32 Used = 0;
 };
 
 /**
- * Draws the mission. It only reads the mission and never changes it.
+ * Draws the mission in 3D. It only reads the mission and never changes it.
  *
  * Mission (X, Y) maps to Unreal (Y, X, 0), so up the screen is +X.
  */
@@ -46,31 +48,42 @@ public:
 	void Sync(const vb::Mission& Mission, float DeltaSeconds);
 	void ResetEffects();
 
+	/** False until the editor has built the materials in Content/Generated. */
+	bool HasMaterials() const { return bHasMaterials; }
+
 	/** Raise or lower this if the ships look too dark or too bright. */
 	UPROPERTY(EditAnywhere, Category = "Void Breaker")
-	float LightIntensity = 6.f;
-
-	/** 0 looks straight down. */
-	UPROPERTY(EditAnywhere, Category = "Void Breaker")
-	float CameraTilt = 20.f;
+	float LightIntensity = 7.f;
 
 private:
-	enum class EShape : uint8 { Laser, Missile, EnemyShot, Pickup, Spark, Shield, Count };
+	/** Effects made from a simple shape and one of the generated materials. */
+	enum class EEffect : uint8 { LaserOuter, LaserCore, OrbTrail, OrbCore, OrbFlare, PickupFlare, PickupBubble, MuzzleFlare, HitFlare, Fire, Bubble, Count };
 
-	struct FSpark
+	struct FBurst
 	{
-		FVector Pos, Velocity;
+		EEffect Kind = EEffect::Fire;
+		FVector Pos = FVector::ZeroVector;
 		float Life = 0.f;
+		float Duration = 1.f;
 		float Size = 0.f;
 	};
 
-	UProceduralMeshComponent* TakeModel(vb::EModel Model);
-	UStaticMeshComponent* TakeShape(EShape Shape);
-	UMaterialInterface* GetMaterial(const FLinearColor& Colour);
+	UMeshComponent* TakeModel(vb::EModel Model);
+	UMeshComponent* TakeEffect(EEffect Effect);
+	UProceduralMeshComponent* MakeModel(vb::EModel Model);
+	UMeshComponent* MakeEffect(EEffect Effect);
+	UMaterialInstanceDynamic* MakeMaterial(const TCHAR* Name, const FLinearColor& Colour);
+	UMaterialInterface* GetModelMaterial(const vb::MeshSection& Section);
+
+	void AddBeam(EEffect Effect, const FVector& Front, const FRotator& Rotation, float Width, float Length);
+	void AddFlare(EEffect Effect, const FVector& Pos, float Size);
+	void AddBurst(EEffect Kind, const FVector& Pos, float Duration, float Size);
+	void ReadEvents(const vb::Mission& Mission);
+	void DrawShips(const vb::Mission& Mission, float Alpha);
+	void DrawShots(const vb::Mission& Mission, float Alpha);
+	void DrawBursts(float DeltaSeconds);
+	void DrawBackground();
 	void UpdateCamera(const vb::Mission& Mission, float DeltaSeconds);
-	void UpdateBackground(float DeltaSeconds);
-	void UpdateSparks(const vb::Mission& Mission, float DeltaSeconds);
-	void Burst(const vb::Vec2& Pos, int32 Count, float Speed, float Size);
 
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> Camera;
@@ -79,10 +92,13 @@ private:
 	TObjectPtr<UDirectionalLightComponent> Sun;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> BaseMaterial;
+	TObjectPtr<USkyLightComponent> SkyGlow;
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> CubeMesh;
+	TObjectPtr<UMaterialInterface> PlainMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> PlaneMesh;
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> SphereMesh;
@@ -91,14 +107,24 @@ private:
 	TArray<FVBPool> ModelPools;
 
 	UPROPERTY()
-	TArray<FVBPool> ShapePools;
+	TArray<FVBPool> EffectPools;
 
+	/** Materials shared by every ship part with the same surface and colour. */
 	UPROPERTY()
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
+	TArray<TObjectPtr<UMaterialInterface>> ModelMaterials;
 
-	TArray<FLinearColor> MaterialColours;
-	TArray<FSpark> Sparks;
+	struct FMaterialKey
+	{
+		vb::ESurface Surface;
+		FLinearColor Colour;
+	};
+	TArray<FMaterialKey> ModelMaterialKeys;
+
+	TArray<FBurst> Bursts;
+	FRotator FaceCamera = FRotator::ZeroRotator;
+	vb::Vec2 CameraFocus;
+	bool bCameraPlaced = false;
+	bool bHasMaterials = false;
 	float Shake = 0.f;
-	float Travel = 0.f;
 	float Clock = 0.f;
 };
