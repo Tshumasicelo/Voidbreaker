@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -29,19 +30,19 @@ static bool ReadFile(const std::string& Name, std::string& Out)
 	return File.good();
 }
 
-static vb::Mission NewMission(uint32_t Seed = 7, const vb::Loadout* Gear = nullptr)
+static vb::Mission NewMission(uint32_t Seed = 7, const vb::Loadout* Gear = nullptr, int Number = 1)
 {
 	const vb::Loadout Starter{ Data.Ships[0], Data.Weapons[0] };
 	vb::Mission M;
 	std::string Error;
-	EXPECT(M.Start(Data, 1, Gear ? *Gear : Starter, true, Seed, Error));
+	EXPECT(M.Start(Data, Number, Gear ? *Gear : Starter, true, Seed, Error));
 	return M;
 }
 
 struct Run
 {
 	vb::EStage End = vb::EStage::Intro;
-	float Seconds = 0, BossSeconds = 0;
+	float Seconds = 0, BossSeconds = 0, MiniSeconds = 0;
 	float Hull = 0;
 	size_t MaxBullets = 0;
 	int BossesSeen = 0;
@@ -49,9 +50,9 @@ struct Run
 	int Kills = 0, Spawned = 0, Score = 0;
 };
 
-static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&)>& Each = nullptr, const vb::Loadout* Gear = nullptr, vb::Mission* Result = nullptr)
+static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&)>& Each = nullptr, const vb::Loadout* Gear = nullptr, vb::Mission* Result = nullptr, int Number = 1)
 {
-	vb::Mission M = NewMission(Seed, Gear);
+	vb::Mission M = NewMission(Seed, Gear, Number);
 	Run R;
 	bool BossWasActive = false;
 	for (int i = 0; i < 60 * 60 * 15 && !M.Finished(); ++i)
@@ -63,7 +64,8 @@ static Run Play(uint32_t Seed, Bot Player, const std::function<void(vb::Mission&
 		}
 		M.Advance(vb::StepSeconds, Player.Think(M));
 		R.Seconds += vb::StepSeconds;
-		R.BossSeconds += M.GetBoss().Active ? vb::StepSeconds : 0.f;
+		R.BossSeconds += M.GetBoss().Active && M.GetStage() == vb::EStage::BossFight ? vb::StepSeconds : 0.f;
+		R.MiniSeconds += M.GetBoss().Active && M.GetStage() == vb::EStage::MiniFight ? vb::StepSeconds : 0.f;
 		R.BossesSeen += M.GetBoss().Active && !BossWasActive;
 		BossWasActive = M.GetBoss().Active;
 		R.MaxBullets = std::max(R.MaxBullets, M.GetBullets().size());
@@ -126,13 +128,29 @@ static void TestData()
 	EXPECT(Error.find("PlayerRadius") != std::string::npos);
 }
 
-static void TestUnbuiltMissionsRefuse()
+static void TestEveryMissionStarts()
 {
-	for (int Number = 2; Number <= 6; ++Number)
+	for (const vb::MissionData& Item : Data.Missions)
 	{
-		vb::Mission M;
-		std::string Error;
-		EXPECT(!M.Start(Data, Number, { Data.Ships[0], Data.Weapons[0] }, true, 1, Error) && !Error.empty());
+		std::string Reason;
+		EXPECT(vb::Mission::IsPlayable(Data, Item.Number, &Reason));
+	}
+	vb::Mission M;
+	std::string Error;
+	EXPECT(!M.Start(Data, 7, { Data.Ships[0], Data.Weapons[0] }, true, 1, Error) && !Error.empty());
+
+	// Words that the rules do not know are refused when the data loads.
+	const char* const Edits[][3] = { { "bosses.json", "\"Kind\": \"Orbs\"", "\"Kind\": \"Orbz\"" }, { "bosses.json", "\"Move\": \"Swoop\"", "\"Move\": \"Swop\"" }, { "missions.json", "\"Folds\"", "\"Foldz\"" } };
+	for (const auto& Edit : Edits)
+	{
+		vb::GameData Broken;
+		EXPECT(!Broken.Load([&](const std::string& Name, std::string& Out)
+		{
+			ReadFile(Name, Out);
+			const size_t At = Name == Edit[0] ? Out.find(Edit[1]) : std::string::npos;
+			if (At != std::string::npos) { Out.replace(At, std::string(Edit[1]).size(), Edit[2]); }
+			return true;
+		}, Error));
 	}
 }
 
@@ -311,7 +329,7 @@ static void TestBuying()
 		P.Finish(Result);
 	}
 	EXPECT(P.GetPoints() == Expected && P.GetCleared() == 1 && P.GetBestScore(1) > 0);
-	EXPECT(P.NextMission() == 1); // Mission 2 is unlocked, but it is not built yet.
+	EXPECT(P.NextMission() == 2 && !P.CanPlay(3));
 	EXPECT(P.CheckShip(Nova) == vb::EBuy::NeedMission);
 
 	EXPECT(P.CheckShip(Phantom) == vb::EBuy::Ready && P.BuyShip("Phantom") && P.GetShip().Name == "Phantom");
@@ -358,6 +376,109 @@ static void TestSpreadCannon()
 	M.Advance(vb::StepSeconds, Fire);
 	EXPECT(M.GetBullets().size() == 3);
 	EXPECT(Play(5, Bot(), nullptr, &Gear).End == vb::EStage::Victory);
+}
+
+// Buys the best ship it can, then upgrades with what is left over.
+static void Shop(vb::Profile& P)
+{
+	for (size_t i = Data.Ships.size(); i-- > 0;)
+	{
+		if (Data.Ships[i].Tier > P.GetShip().Tier && P.BuyShip(Data.Ships[i].Name))
+		{
+			break;
+		}
+	}
+	const int Keep = P.GetPoints() * 6 / 10; // Saves the rest for the next ship.
+	for (bool Bought = true; Bought;)
+	{
+		Bought = false;
+		for (const vb::UpgradeData& Item : Data.Upgrades)
+		{
+			const size_t Level = static_cast<size_t>(P.GetUpgradeLevel(Item.Name));
+			if (Level < Item.Costs.size() && P.GetPoints() - Item.Costs[Level] >= Keep && P.BuyUpgrade(Item.Name))
+			{
+				Bought = true;
+			}
+		}
+	}
+}
+
+// The whole game in one save: play, earn, buy, and try again after losing.
+static void PlayCampaigns(const char* Label, const Bot& Player, float MostTries)
+{
+	const int Games = 10;
+	float Tries[7] = {}, Boss[7] = {}, Mini[7] = {}, Seconds[7] = {}, Hull[7] = {};
+	std::map<std::string, int> ShipsUsed[7];
+	int Finished = 0;
+	for (int Game = 0; Game < Games; ++Game)
+	{
+		vb::Profile P(Data);
+		int Attempts = 0;
+		while (P.GetCleared() < 6 && Attempts < 80)
+		{
+			const int Number = P.NextMission();
+			const vb::Loadout Gear = P.GetLoadout();
+			vb::Mission Result;
+			const Run R = Play(static_cast<uint32_t>(Game * 100 + ++Attempts), Player, nullptr, &Gear, &Result, Number);
+			EXPECT(R.End == vb::EStage::Victory || R.End == vb::EStage::Defeat);
+			EXPECT(R.MaxBullets < 300);
+			Tries[Number] += 1;
+			if (R.End == vb::EStage::Victory)
+			{
+				Boss[Number] += R.BossSeconds; Mini[Number] += R.MiniSeconds; Seconds[Number] += R.Seconds;
+				Hull[Number] += R.Hull / Result.GetPlayer().MaxHull;
+				++ShipsUsed[Number][Gear.Ship.Name];
+			}
+			P.Finish(Result);
+			// The save must survive every step of the campaign.
+			vb::Profile Copy(Data);
+			EXPECT(Copy.Load(P.Save()) && Copy.Save() == P.Save());
+			Shop(P);
+		}
+		Finished += P.GetCleared() == 6;
+	}
+	std::printf("  %s: %d of %d campaigns finished\n  mission  tries  length  mini-boss  boss  hull left  ship\n", Label, Finished, Games);
+	for (int i = 1; i <= 6; ++i)
+	{
+		const float N = static_cast<float>(std::max(1, Finished));
+		std::string Used;
+		for (const auto& Entry : ShipsUsed[i]) { Used += Entry.first + " x" + std::to_string(Entry.second) + " "; }
+		const auto D = [&](float Value) { return static_cast<double>(Value / N); };
+		std::printf("     %d     %4.1f   %4.0f s   %4.0f s   %4.0f s   %3.0f%%     %s\n", i, D(Tries[i]), D(Seconds[i]), D(Mini[i]), D(Boss[i]), 100 * D(Hull[i]), Used.c_str());
+		EXPECT(Tries[i] / N <= MostTries);
+		EXPECT(Boss[i] / N >= 25.f && Boss[i] / N <= 150.f);
+		EXPECT(Mini[i] / N <= 75.f);
+	}
+	EXPECT(Finished == Games);
+}
+
+static void TestCampaign()
+{
+	PlayCampaigns("Careful player", Bot(), 2.f);
+	PlayCampaigns("Casual player", Bot::Casual(), 5.f);
+}
+
+static void TestSpecials()
+{
+	for (const vb::ShipData& Ship : Data.Ships)
+	{
+		// Charge up on the first waves, then compare using the special with not using it.
+		const vb::Loadout Gear{ Ship, Data.Weapons[0] };
+		vb::Mission M = NewMission(21, &Gear);
+		SkipToCombat(M);
+		Bot Careful;
+		Careful.UsesAbilities = false;
+		for (int i = 0; i < 60 * 200 && M.GetSpecialCharge() < 1.f && !M.InDialogue() && !M.Finished(); ++i) { M.Advance(vb::StepSeconds, Careful.Think(M)); }
+		EXPECT(M.GetSpecialCharge() >= 1.f);
+		vb::Input Use;
+		Use.Special = true;
+		M.ClearEvents();
+		M.Advance(vb::StepSeconds, Use);
+		bool Used = false;
+		for (const vb::Event& E : M.GetEvents()) { Used = Used || E.Type == vb::EEvent::SpecialUsed; }
+		EXPECT(Used && M.GetSpecialCharge() < 0.5f);
+		if (Ship.Special != "Barrage" && Ship.Special != "VoidStorm") { EXPECT(M.GetPlayer().SpecialSeconds > 2.f); }
+	}
 }
 
 static void TestCameraFraming()
@@ -416,7 +537,7 @@ int main(int Count, char** Arguments)
 	const struct { const char* Name; void (*Test)(); } Tests[] = {
 		{ "JSON reader", TestJson },
 		{ "Game data", TestData },
-		{ "Unbuilt missions refuse to start", TestUnbuiltMissionsRefuse },
+		{ "Every mission starts", TestEveryMissionStarts },
 		{ "Dialogue flow", TestDialogueFlow },
 		{ "One wave at a time", TestOneWaveAtATime },
 		{ "Movement speed and fire rate", TestSpeedAndFireRate },
@@ -428,7 +549,9 @@ int main(int Count, char** Arguments)
 		{ "Spread cannon", TestSpreadCannon },
 		{ "Camera framing", TestCameraFraming },
 		{ "Models", TestModels },
+		{ "Specials", TestSpecials },
 		{ "Balance", TestBalance },
+		{ "Whole campaign", TestCampaign },
 	};
 	for (const auto& T : Tests)
 	{

@@ -26,17 +26,84 @@ const CombatField CombatFields[] = {
 	VB_FIELD(BarrageVolleys), VB_FIELD(BarrageShots), VB_FIELD(BarrageArcDegrees), VB_FIELD(BarrageInterval),
 	VB_FIELD(PickupFallSpeed), VB_FIELD(PickupRadius),
 	VB_FIELD(KillsPerMultiplier), VB_FIELD(WavePause), VB_FIELD(CombatLineSeconds), VB_FIELD(MaxBullets),
+	VB_FIELD(OrbTurnDegrees), VB_FIELD(OrbSeconds), VB_FIELD(DyingSeconds), VB_FIELD(CloakSeconds), VB_FIELD(CloakDamage),
+	VB_FIELD(SiegeSeconds), VB_FIELD(SiegeHalfWidth), VB_FIELD(SiegeDamage), VB_FIELD(PhaseSeconds), VB_FIELD(PhaseSpeed),
+	VB_FIELD(StormDamage), VB_FIELD(StormBossDamage), VB_FIELD(ChainRange), VB_FIELD(ChainDamage), VB_FIELD(ShieldedDamage),
+	VB_FIELD(RockEvery), VB_FIELD(RockHealth), VB_FIELD(RockDamage), VB_FIELD(BlackoutEvery), VB_FIELD(BlackoutSeconds),
+	VB_FIELD(CrusherEvery), VB_FIELD(CrusherHalfWidth), VB_FIELD(CrusherWarn), VB_FIELD(CrusherSeconds), VB_FIELD(CrusherDamage),
+	VB_FIELD(PodEvery), VB_FIELD(PodHealth), VB_FIELD(PodDamage), VB_FIELD(FoldEvery), VB_FIELD(FoldHalfWidth),
+	VB_FIELD(FoldSeconds),
 };
 #undef VB_FIELD
 
-std::vector<float> Floats(const Json& Row)
+// Turns a word from a data file into a value. Returns false if the word is unknown.
+template <typename E, size_t N>
+bool FromWord(const char* const (&Words)[N], const std::string& Word, E& Out)
 {
-	std::vector<float> Out;
-	for (const Json& Item : Row.Elements())
+	for (size_t i = 0; i < N; ++i)
 	{
-		Out.push_back(Item.Num());
+		if (Word == Words[i])
+		{
+			Out = static_cast<E>(i);
+			return true;
+		}
 	}
-	return Out;
+	return false;
+}
+
+// In the same order as the enums.
+const char* const MoveWords[] = { "Strafe", "Hold", "Swoop", "Mirror" };
+const char* const AttackWords[] = { "Guns", "Fan", "Ring", "Spiral", "Wall", "Beam", "Summon", "Feed", "Orbs", "Charge", "Blink", "Rocks", "Well", "Shrink", "Pull", "Copy", "Swap" };
+const char* const HazardWords[] = { "None", "Rocks", "Blackout", "Crushers", "Pods", "Folds" };
+
+bool ReadStage(const Json& Row, StageData& Out, std::string& Error)
+{
+	if (!FromWord(MoveWords, Row["Move"].Str(), Out.Move))
+	{
+		Error = "unknown move " + Row["Move"].Str();
+		return false;
+	}
+	Out.Speed = Row["Speed"].Num();
+	Out.Sequence = Row["Sequence"].Flag();
+	Out.Exposed = Row["Exposed"].Num(1.f);
+	for (const Json& A : Row["Attacks"].Elements())
+	{
+		AttackData Attack;
+		if (!FromWord(AttackWords, A["Kind"].Str(), Attack.Kind))
+		{
+			Error = "unknown attack " + A["Kind"].Str();
+			return false;
+		}
+		Attack.Every = A["Every"].Num(1.f);
+		Attack.First = A["First"].Num(Attack.Every);
+		Attack.Count = A["Count"].Int(1);
+		Attack.Speed = A["Speed"].Num();
+		Attack.Damage = A["Damage"].Num();
+		Attack.Aim = A["Aim"].Num();
+		Attack.Lead = A["Lead"].Num();
+		Attack.Arc = A["Arc"].Num();
+		Attack.Width = A["Width"].Num();
+		Attack.Warn = A["Warn"].Num();
+		Attack.Seconds = A["Seconds"].Num();
+		Attack.Heal = A["Heal"].Num();
+		Attack.Burst = A["Burst"].Num();
+		Attack.Rest = A["Rest"].Num();
+		Attack.Exposed = A["Exposed"].Num(1.f);
+		Attack.AltStyle = !A["Style"].IsNull();
+		Attack.Enemy = A["Enemy"].Str();
+		if (Attack.Every <= 0.f || Attack.Count < 1)
+		{
+			Error = "an attack needs a positive Every and Count";
+			return false;
+		}
+		Out.Attacks.push_back(std::move(Attack));
+	}
+	if (Out.Attacks.empty())
+	{
+		Error = "a stage has no attacks";
+		return false;
+	}
+	return true;
 }
 
 template <typename T>
@@ -94,6 +161,7 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		S.Name = R["Name"].Str();
 		S.DisplayName = R["DisplayName"].Str();
 		S.Role = R["Role"].Str();
+		S.Special = R["Special"].Str();
 		S.Tier = R["Tier"].Int(1);
 		S.Price = R["Price"].Int();
 		S.UnlockMission = R["UnlockMission"].Int();
@@ -112,6 +180,8 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		W.DisplayName = R["DisplayName"].Str();
 		W.Shots = R["Shots"].Int();
 		W.DamagePerShot = R["DamagePerShot"].Num();
+		W.Pierces = R["Pierces"].Flag();
+		W.Chains = R["Chains"].Int();
 		W.MinShipTier = R["MinShipTier"].Int(1);
 		W.Price = R["Price"].Int();
 		W.UnlockMission = R["UnlockMission"].Int();
@@ -160,29 +230,39 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 		B.Points = R["Points"].Int();
 		B.Phases = R["Phases"].Int(1);
 		const Json& T = R["Tuning"];
-		if (!T.IsNull())
+		B.Radius = T["Radius"].Num();
+		B.HalfLength = T["HalfLength"].Num();
+		B.ContactDamage = T["ContactDamage"].Num();
+		for (const Json& Part : T["Parts"].Elements())
 		{
-			B.Radius = T["Radius"].Num();
-			B.HalfLength = T["HalfLength"].Num();
-			B.Speed = T["Speed"].Num();
-			B.ContactDamage = T["ContactDamage"].Num();
-			B.ShotDamage = T["ShotDamage"].Num();
-			B.Warning = T["Warning"].Num();
-			B.FanShots = Floats(T["FanShots"]);
-			B.FanInterval = Floats(T["FanInterval"]);
-			B.BulletSpeed = Floats(T["BulletSpeed"]);
-			B.AimDegrees = Floats(T["AimDegrees"]);
-			B.AimLead = Floats(T["AimLead"]);
-			B.EscortEnemy = T["EscortEnemy"].Str();
-			B.EscortCount = T["EscortCount"].Int();
-			B.EscortInterval = T["EscortInterval"].Num();
-			const size_t Phases = static_cast<size_t>(B.Phases);
-			if (B.FanShots.size() != Phases || B.FanInterval.size() != Phases || B.BulletSpeed.size() != Phases
-				|| B.AimDegrees.size() != Phases || B.AimLead.size() != Phases)
+			B.Parts.push_back({ Part.At(0).Num(), Part.At(1).Num() });
+		}
+		for (const Json& Decoy : T["Decoys"].Elements())
+		{
+			B.Decoys.push_back(Decoy.Num());
+		}
+		for (const Json& StageRow : T["Stages"].Elements())
+		{
+			StageData Stage;
+			if (!ReadStage(StageRow, Stage, Error))
 			{
-				Error = "bosses.json: " + B.Name + " needs one tuning value per phase";
+				Error = "bosses.json: " + B.Name + ": " + Error;
 				return false;
 			}
+			for (const AttackData& Attack : Stage.Attacks)
+			{
+				if ((Attack.Kind == EAttack::Summon || Attack.Kind == EAttack::Feed) && FindEnemy(Attack.Enemy) < 0)
+				{
+					Error = "bosses.json: " + B.Name + " calls an unknown enemy " + Attack.Enemy;
+					return false;
+				}
+			}
+			B.Stages.push_back(std::move(Stage));
+		}
+		if (B.Radius <= 0.f || B.Stages.size() != static_cast<size_t>(B.Phases))
+		{
+			Error = "bosses.json: " + B.Name + " needs a radius and one stage per phase";
+			return false;
 		}
 		Bosses.push_back(std::move(B));
 	}
@@ -226,7 +306,12 @@ bool GameData::Load(const FileReader& ReadFile, std::string& Error)
 			}
 			M.Waves.push_back(std::move(Wave));
 		}
-		if (!FindBoss(M.Boss))
+		if (!FromWord(HazardWords, R["HazardKind"].Str(), M.Hazard))
+		{
+			Error = "missions.json: unknown hazard in " + M.Name;
+			return false;
+		}
+		if (!FindBoss(M.Boss) || (!M.MiniBoss.empty() && !FindBoss(M.MiniBoss)))
 		{
 			Error = "missions.json: unknown boss " + M.Boss;
 			return false;

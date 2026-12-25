@@ -1,6 +1,6 @@
 [
-  {"Name": "Laser", "DisplayName": "Laser Cannon", "Shots": 1, "DamagePerShot": 1.0, "MinShipTier": 1, "Price": 0, "UnlockMission": 0, "Notes": "Original single shot"},
-  {"Name": "Spread", "DisplayName": "Spread Cannon", "Shots": 3, "DamagePerShot": 0.45, "MinShipTier": 1, "Price": 5000, "UnlockMission": 1, "Notes": "Original 3-way spread at about 12.5 degrees, now a permanent unlock"},
-  {"Name": "PlasmaLance", "DisplayName": "Plasma Lance", "Shots": 1, "DamagePerShot": 1.2, "MinShipTier": 3, "Price": 12000, "UnlockMission": 3, "Notes": "Pierces ordinary enemies"},
-  {"Name": "VoidArc", "DisplayName": "Void Arc", "Shots": 1, "DamagePerShot": 1.3, "MinShipTier": 4, "Price": 25000, "UnlockMission": 5, "Notes": "Chains to 2 nearby enemies"}
+  {"Name": "Laser", "DisplayName": "Laser Cannon", "Shots": 1, "DamagePerShot": 1.0, "MinShipTier": 1, "Price": 0, "UnlockMission": 0, "Notes": "Original single shot", "Pierces": 0, "Chains": 0},
+  {"Name": "Spread", "DisplayName": "Spread Cannon", "Shots": 3, "DamagePerShot": 0.45, "MinShipTier": 1, "Price": 5000, "UnlockMission": 1, "Notes": "Original 3-way spread at about 12.5 degrees, now a permanent unlock", "Pierces": 0, "Chains": 0},
+  {"Name": "PlasmaLance", "DisplayName": "Plasma Lance", "Shots": 1, "DamagePerShot": 1.2, "MinShipTier": 3, "Price": 12000, "UnlockMission": 3, "Notes": "Pierces ordinary enemies", "Pierces": 1, "Chains": 0},
+  {"Name": "VoidArc", "DisplayName": "Void Arc", "Shots": 1, "DamagePerShot": 1.3, "MinShipTier": 4, "Price": 25000, "UnlockMission": 5, "Notes": "Chains to 2 nearby enemies", "Pierces": 0, "Chains": 2}
 ]
