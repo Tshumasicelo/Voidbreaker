@@ -59,7 +59,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          # Without Google's services: they restart in a new virtual phone, and Android then closes every app that uses them.
+          target: default
           arch: x86_64
           profile: pixel_6
           cores: 4
