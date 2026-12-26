@@ -227,6 +227,16 @@ def energy():
     save("Energy.png", np.repeat((vein * (0.35 + 0.65 * noise(size, 1.6, 33)))[..., None], 3, -1))
 
 
+def land():
+    """Weathered rock and dust for the ground. Middle grey is neutral."""
+    size = (1024, 1024)
+    dust, grain = noise(size, 1.5, 41), noise(size, 0.7, 42)
+    ledges = np.abs(noise(size, 2.0, 43) * 9 % 1 - 0.5) * 2  # Thin layers of rock, as in a canyon wall.
+    cracks = np.exp(-np.abs(noise(size, 1.45, 44) - 0.5) / 0.012)
+    shade = 0.5 + (dust - 0.5) * 0.38 + (grain - 0.5) * 0.30 + (ledges - 0.5) * 0.13 - cracks * 0.16
+    save("Land.png", np.repeat(shade[..., None], 3, -1))
+
+
 def hull():
     panels("Hull", 4, 1024, 74, (0.35, 0.9, 1.0), 0.0)
 
@@ -237,7 +247,7 @@ def alien():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = {job.__name__: job for job in (hull, alien, earth, fire, flare, energy)}
+    jobs = {job.__name__: job for job in (hull, alien, earth, fire, flare, energy, land)}
     jobs.update({f"sky{number}": partial(sky, number) for number in SKIES})
     chosen = [jobs[name] for name in sys.argv[1:]] or list(jobs.values())
     with ProcessPoolExecutor() as pool:

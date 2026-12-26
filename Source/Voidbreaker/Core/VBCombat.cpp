@@ -60,6 +60,22 @@ void Mission::StepPlayer(const Input& In)
 	const float Blend = 1.f - std::exp(-C.PlayerResponse * StepSeconds);
 	Ship.Velocity.X += (Move.X * Speed - Ship.Velocity.X) * Blend;
 	Ship.Velocity.Y += (Move.Y * Speed - Ship.Velocity.Y) * Blend;
+
+	// A barrel roll slips sideways through anything, but cannot be used again at once.
+	Ship.RollLeft = CountDown(Ship.RollLeft);
+	Ship.RollCooldown = CountDown(Ship.RollCooldown);
+	if (In.Roll && !Previous.Roll && Ship.RollCooldown <= 0.f)
+	{
+		// With the stick at rest, roll toward the middle, where there is room.
+		Ship.RollSide = std::fabs(Move.X) > 0.2f ? std::copysign(1.f, Move.X) : (Ship.Pos.X > 0.f ? -1.f : 1.f);
+		Ship.RollLeft = C.RollSeconds;
+		Ship.RollCooldown = C.RollCooldown;
+		Emit(EEvent::Roll, Ship.Pos);
+	}
+	if (Ship.RollLeft > 0.f)
+	{
+		Ship.Velocity.X = Ship.RollSide * std::max(C.RollSpeed, Speed);
+	}
 	Vec2 Drag{};
 	if (Commander.PullSeconds > 0.f)
 	{
@@ -430,7 +446,7 @@ void Mission::Collide()
 	for (Enemy& E : Enemies)
 	{
 		const EnemyData& Kind = Data->Enemies[static_cast<size_t>(E.Type)];
-		if (E.Alive && Touching(E.Pos, Kind.Radius, Ship.Pos, C.PlayerRadius) && !Ship.Phased)
+		if (E.Alive && Touching(E.Pos, Kind.Radius, Ship.Pos, C.PlayerRadius) && !Ship.Untouchable())
 		{
 			E.Alive = false; // Rammed enemies are destroyed but give no points, as in the original.
 			Emit(EEvent::Explosion, E.Pos, Kind.Radius);
@@ -446,7 +462,7 @@ void Mission::Collide()
 				T.Alive = false;
 				Emit(EEvent::Explosion, T.Pos, T.Radius);
 			}
-			else if (Touching(T.Pos, T.Radius, Ship.Pos, C.PlayerRadius) && !Ship.Phased)
+			else if (Touching(T.Pos, T.Radius, Ship.Pos, C.PlayerRadius) && !Ship.Untouchable())
 			{
 				T.Alive = false;
 				Emit(EEvent::Explosion, T.Pos, T.Radius);
@@ -550,7 +566,7 @@ void Mission::DamageBoss(float Damage, float X)
 
 void Mission::DamagePlayer(float Damage)
 {
-	if (Ship.HitInvulnerable > 0.f || Ship.Phased || Commander.Dying)
+	if (Ship.HitInvulnerable > 0.f || Ship.Untouchable() || Commander.Dying)
 	{
 		return;
 	}

@@ -566,6 +566,93 @@ void Gate(Builder& B)
 	}
 	B.Where = {};
 }
+
+// Part of the shipyard where people once lived. Every window has a lit room behind it.
+void Habitat(Builder& B)
+{
+	B.PanelSize = 170.f;
+	const float W = RoomWidth, H = RoomHeight;
+	B.Use(ESurface::Hull, 0x4A515C);
+	B.Box({ 0, 0, 0 }, { 200, 232, 150 }, 14);
+	B.Use(ESurface::Hull, 0x363C46);
+	B.Box({ 20, 0, 172 }, { 130, 150, 30 }, 10);
+	B.Box({ 0, 0, -190 }, { 120, 140, 60 }, 14);
+	B.Use(ESurface::Hull, 0xB8672C);
+	for (const float Z : { -154.f, 154.f })
+	{
+		B.Box({ 0, 0, Z }, { 208, 240, 7 }, 3);
+	}
+	B.Box({ 40, 90, 260 }, { 5, 5, 80 }, 2);
+	B.Box({ 70, -60, 240 }, { 4, 4, 60 }, 2);
+
+	B.Use(ESurface::Room, 0xFFFFFF);
+	// The wall that faces the player, both sides, and the roof garden.
+	B.Windows({ -201.5f, -W * 4.5f, H * 4 }, { 0, W, 0 }, { 0, 0, -H }, 9, 8);
+	for (const float Side : { -1.f, 1.f })
+	{
+		B.Windows({ -W * 4 * Side, 233.5f * Side, H * 4 }, { W * Side, 0, 0 }, { 0, 0, -H }, 8, 8);
+	}
+	B.Windows({ -111.5f, -W * 2.5f, 196 }, { 0, W, 0 }, { 0, 0, -H }, 5, 1);
+
+	B.Use(ESurface::Hull, 0x59616E);
+	for (int i = 0; i <= 3; ++i)
+	{
+		B.Box({ -204, -W * 4.5f + W * 3 * static_cast<float>(i), 0 }, { 7, 5, 146 }, 2);
+	}
+	B.Use(ESurface::Glow, 0xFFA24A);
+	B.Box({ 40, 90, 342 }, { 4, 4, 4 }, 1);
+	B.Box({ 70, -60, 302 }, { 3, 3, 3 }, 1);
+	B.Box({ -209, 0, 154 }, { 2, 200, 2 }, 0.5f);
+}
+
+// A fan of soft shafts around a hidden sun. It lies flat, is one unit in radius and is turned to face the camera.
+void Rays(Builder& B)
+{
+	constexpr int Shafts = 17, Steps = 5;
+	B.Use(ESurface::Ray, 0xFFFFFF);
+	for (int i = 0; i < Shafts; ++i)
+	{
+		const float Seed = static_cast<float>(i), Middle = (Seed + 0.35f * std::sin(Seed * 2.7f)) / static_cast<float>(Shafts) * Tau;
+		const float Wide = 0.035f + 0.075f * std::fabs(std::sin(Seed * 1.9f)), Long = 0.55f + 0.45f * std::fabs(std::cos(Seed * 3.1f));
+		const auto On = [&](float Side, int Step)
+		{
+			const float Part = static_cast<float>(Step) / static_cast<float>(Steps), Turn = Middle + (Side - 0.5f) * 2 * Wide;
+			return Point{ { std::cos(Turn) * Part * Long, std::sin(Turn) * Part * Long, 0 }, { 0, 0, 1 }, Side, Part };
+		};
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			for (const float Side : { 0.f, 0.5f })
+			{
+				const Point P = On(Side, Step), Q = On(Side + 0.5f, Step), R = On(Side + 0.5f, Step + 1), S = On(Side, Step + 1);
+				B.Triangle(P, Q, R, { 0, 0, 1 });
+				B.Triangle(P, R, S, { 0, 0, 1 });
+			}
+		}
+	}
+}
+
+// A cone that trails back from its bright lip, like the cloud around a jet near the speed of sound.
+void Shock(Builder& B)
+{
+	constexpr int Sides = 36, Steps = 6;
+	B.Use(ESurface::Ray, 0xFFFFFF);
+	const auto On = [&](int Side, int Step)
+	{
+		const float Turn = static_cast<float>(Side) / static_cast<float>(Sides) * Tau, Part = static_cast<float>(Step) / static_cast<float>(Steps);
+		const float Radius = 0.3f + 0.7f * std::sqrt(Part);
+		const Vec3 Out{ 0, std::cos(Turn), std::sin(Turn) };
+		return Point{ Vec3{ -Part * 1.1f, 0, 0 } + Out * Radius, Unit(Out + Vec3{ 0.6f, 0, 0 }), 0.5f, Part };
+	};
+	for (int Side = 0; Side < Sides; ++Side)
+	{
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			const Point P = On(Side, Step), Q = On(Side + 1, Step), R = On(Side + 1, Step + 1), S = On(Side, Step + 1);
+			B.Triangle(P, Q, R, P.N + R.N);
+			B.Triangle(P, R, S, P.N + R.N);
+		}
+	}
+}
 }
 
 bool BuildFleet(Builder& B, EModel Model)
@@ -594,6 +681,10 @@ bool BuildFleet(Builder& B, EModel Model)
 	case EModel::Gantry: Gantry(B); break;
 	case EModel::Spire: Spire(B); break;
 	case EModel::Gate: Gate(B); break;
+	case EModel::Ridge: BuildRidge(B); break;
+	case EModel::Habitat: Habitat(B); break;
+	case EModel::Rays: Rays(B); break;
+	case EModel::Shock: Shock(B); break;
 	default: return false;
 	}
 	return true;

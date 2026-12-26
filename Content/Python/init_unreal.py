@@ -23,7 +23,7 @@ assets = unreal.EditorAssetLibrary
 TEXTURES = {
     "Hull_Colour": (True, False), "Hull_Normal": (False, True), "Hull_Lights": (True, False),
     "Alien_Colour": (True, False), "Alien_Normal": (False, True), "Alien_Lights": (True, False),
-    **{f"Sky{number}": (True, False) for number in range(1, 7)}, "Earth": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False),
+    **{f"Sky{number}": (True, False) for number in range(1, 7)}, "Earth": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False), "Land": (True, False),
 }
 
 
@@ -179,6 +179,22 @@ class Graph:
         uv = self.node(unreal.MaterialExpressionTextureCoordinate)
         return self.join(uv, self.node(unreal.MaterialExpressionComponentMask, r=False, g=True, b=False, a=False), "")
 
+    def code(self, text, inputs, size=1):
+        """A few lines of shader code. Inputs are (name, node) pairs, and size is how many numbers it returns."""
+        made = self.node(unreal.MaterialExpressionCustom)
+        pins = []
+        for name, _ in inputs:
+            pin = unreal.CustomInput()
+            pin.set_editor_property("input_name", name)
+            pins.append(pin)
+        made.set_editor_property("inputs", pins)
+        kinds = unreal.CustomMaterialOutputType
+        made.set_editor_property("output_type", {1: kinds.CMOT_FLOAT1, 3: kinds.CMOT_FLOAT3}[size])
+        made.set_editor_property("code", text)
+        for name, source in inputs:
+            self.join(source, made, name)
+        return made
+
     def output(self, source, target, output=""):
         if not lib.connect_material_property(source, output, target):
             raise RuntimeError(f"{self.material.get_name()}: cannot connect an output")
@@ -275,6 +291,67 @@ def build_lane(name):
     g.finish()
 
 
+def build_ray(name):
+    """Soft shafts of light and the wave in front of a fast ship: strongest along the middle, fading outward."""
+    g = Graph(name, unlit=True, additive=True, two_sided=True)
+    shape = g.code("""float Middle = sin(UV.x * 3.14159);
+return Middle * Middle * pow(saturate(1 - UV.y), 1.6) * smoothstep(0, 0.14, UV.y);""", [("UV", g.node(unreal.MaterialExpressionTextureCoordinate))])
+    g.output(g.multiply(g.multiply(shape, g.colour()), g.scalar("Strength", 0.4)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_land(name):
+    """Ground: dust where it is flat, dark rock where it is steep, and haze in the distance."""
+    g = Graph(name)
+    haze = [("Depth", g.node(unreal.MaterialExpressionPixelDepth))]
+    ground = g.code("""float Fog = pow(saturate((Depth - 900) / 4600), 0.75);
+float3 Paint = lerp(Steep, Flat, smoothstep(0.5, 0.92, normalize(Up).z));
+return Paint * sqrt(Rock.r) * 2.1 * (1 - Fog);""", haze + [
+        ("Steep", g.colour("Steep")), ("Flat", g.colour()), ("Up", g.node(unreal.MaterialExpressionVertexNormalWS)), ("Rock", g.picture("Picture", "Land"))], 3)
+    g.output(ground, unreal.MaterialProperty.MP_BASE_COLOR)
+    g.output(g.constant(0.95), unreal.MaterialProperty.MP_ROUGHNESS)
+    fog = g.code("return Haze * pow(saturate((Depth - 900) / 4600), 0.75);", haze + [("Haze", g.colour("Haze"))], 3)
+    g.output(fog, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
+def build_room(name):
+    """Interior mapping: works out what the eye would see in the room behind each window, without building any rooms."""
+    g = Graph(name, unlit=True)
+    eye = g.node(unreal.MaterialExpressionTransform, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
+    g.join(g.node(unreal.MaterialExpressionCameraVectorWS), eye, "")
+    view = g.code("""float2 Cell = floor(UV), F = frac(UV);
+// Follow the line of sight into a room that is 1 wide, 1 high and 1 deep. Real rooms are 1.5 times as wide as they are high.
+float3 D = float3(-Eye.x, -Eye.y * 1.5, max(Eye.z, 0.02));
+D.xy += (abs(D.xy) < 0.0001) * 0.0001;
+float3 P = float3(F, 0);
+float3 T = (step(0, D) - P) / D;
+float Reach = min(T.x, min(T.y, T.z));
+float3 Hit = P + D * Reach;
+float A = frac(sin(dot(Cell, float2(12.9898, 78.233))) * 43758.5453);
+float B = frac(sin(dot(Cell + 7.3, float2(12.9898, 78.233))) * 43758.5453);
+float3 Lamp = lerp(float3(1, 0.62, 0.28), float3(0.45, 0.75, 1), step(0.72, B));
+float Shade = 0.5;
+if (Reach == T.z) { Shade = 0.75 * (0.7 + 0.5 * step(0.12, abs(Hit.x - B)) * step(0.2, Hit.y)); }
+else if (Reach == T.y) { Shade = D.y > 0 ? 0.28 : 1.5 * (0.35 + 2 * step(abs(Hit.x - 0.5), 0.18)); }
+Shade *= 1.15 - 0.65 * Hit.z;
+// A desk, and sometimes a person, as flat shapes part of the way in.
+float Near = 0.35 + 0.3 * B;
+float3 G = P + D * (Near / D.z);
+if (Near / D.z < Reach)
+{
+	float Off = abs(G.x - (0.25 + 0.5 * A));
+	if (G.y > 0.62 && Off < 0.24) { Shade *= 0.16; }
+	if (B > 0.45 && Off < 0.05 && G.y > 0.38) { Shade *= 0.12; }
+}
+float Glass = step(0.05, F.x) * step(F.x, 0.95) * step(0.09, F.y) * step(F.y, 0.91);
+return Lamp * Shade * (step(0.45, A) * 0.95 + 0.03) * Glass + float3(0.012, 0.016, 0.022);""", [
+        ("UV", g.node(unreal.MaterialExpressionTextureCoordinate)), ("Eye", eye)], 3)
+    g.output(g.multiply(view, g.scalar("Strength", 1.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    g.finish()
+
+
 def build_sky(name):
     g = Graph(name, unlit=True, two_sided=True)
     g.output(g.multiply(g.picture("Picture", "Sky1"), g.scalar("Strength", 1.0), "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -284,6 +361,7 @@ def build_sky(name):
 MATERIALS = {
     "M_Hull": build_hull, "M_Glass": build_glass, "M_Glow": build_glow, "M_Flame": build_flame,
     "M_Sprite": build_sprite, "M_Shield": build_shield, "M_Sky": build_sky, "M_Planet": build_planet, "M_Ghost": build_ghost, "M_Lane": build_lane,
+    "M_Ray": build_ray, "M_Land": build_land, "M_Room": build_room,
 }
 
 

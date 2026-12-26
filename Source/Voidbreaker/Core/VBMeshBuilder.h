@@ -142,6 +142,16 @@ public:
 		Flat(A, C, D, Inside);
 	}
 
+	// A wall of windows. Right points along a row and Down to the row below, each one room long.
+	void Windows(Vec3 Corner, Vec3 Right, Vec3 Down, int Columns, int Rows)
+	{
+		const float U = static_cast<float>(Columns), V = static_cast<float>(Rows);
+		const Vec3 N = Unit(Cross(Right, Down)); // Toward the viewer.
+		const Point A{ Corner, N, 0, 0 }, B{ Corner + Right * U, N, U, 0 }, C{ Corner + Right * U + Down * V, N, U, V }, D{ Corner + Down * V, N, 0, V };
+		Triangle(A, B, C, N);
+		Triangle(A, C, D, N);
+	}
+
 	// A smooth hull through the rings, from tail to nose.
 	void Loft(const std::vector<Ring>& Rings, int Sides = 20, int Steps = 4, bool Caps = true)
 	{
@@ -449,6 +459,7 @@ constexpr uint32_t CoreBlue = 0xBFF4FF;
 constexpr uint32_t FlameBlue = 0x2FA8FF;
 
 void BuildHangar(Builder& B);
+void BuildRidge(Builder& B);
 
 // Builds the enemies, bosses and scenery. Returns false for models that belong to another file.
 bool BuildFleet(Builder& B, EModel Model);

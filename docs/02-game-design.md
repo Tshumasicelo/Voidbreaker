@@ -76,12 +76,12 @@ Two kinds of test player also play the whole game, from an empty save to the fin
 
 | Mission | Careful: tries, length | Casual: tries, length | Boss fight |
 |---|---|---|---|
-| 1 | 1.0, 1:53 | 1.0, 1:51 | 52 to 54 s |
-| 2 | 1.0, 3:01 | 1.2, 3:02 | 72 s |
-| 3 | 1.0, 4:24 | 1.4, 4:52 | 106 to 133 s |
-| 4 | 1.0, 3:43 | 2.0, 4:01 | 79 to 83 s |
-| 5 | 1.0, 4:07 | 1.6, 3:25 | 62 to 95 s |
-| 6 | 1.0, 4:48 | 2.2, 3:58 | 70 to 78 s |
+| 1 | 1.0, 1:52 | 1.0, 1:51 | 52 to 53 s |
+| 2 | 1.0, 3:03 | 1.2, 3:06 | 75 s |
+| 3 | 1.0, 4:24 | 1.7, 4:47 | 106 to 131 s |
+| 4 | 1.0, 3:45 | 2.0, 3:59 | 79 to 84 s |
+| 5 | 1.0, 3:56 | 1.6, 3:27 | 62 to 86 s |
+| 6 | 1.0, 4:48 | 1.9, 3:55 | 72 to 80 s |
 
 A player who never dodges won mission 1 in none of 200 games. Test players are not people, so difficulty still needs real playtests.
 
@@ -95,7 +95,9 @@ Low, behind and above the ship, matching the combat reference. The ship stays la
 
 ## Controls
 
-Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Settings), Missiles, Shield, Special. The target button in image 4 is replaced by light aim assist, which leaves four buttons for one thumb. Left-handed layout and button size are in Settings.
+Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Settings), Missiles, Shield, Special and Roll. The target button in image 4 is replaced by light aim assist.
+
+**Barrel roll:** the ship slips about 230 units to the side the stick points to, and nothing can touch it for 0.45 seconds. With the stick at rest it rolls toward the middle. It can be used again after 3.5 seconds. Left-handed layout and button size are in Settings.
 
 ## Dialogue
 

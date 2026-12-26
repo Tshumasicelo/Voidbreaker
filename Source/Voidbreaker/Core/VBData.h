@@ -157,6 +157,7 @@ struct CombatData
 	float RockEvery, RockHealth, RockDamage, BlackoutEvery, BlackoutSeconds;
 	float CrusherEvery, CrusherHalfWidth, CrusherWarn, CrusherSeconds, CrusherDamage;
 	float PodEvery, PodHealth, PodDamage, FoldEvery, FoldHalfWidth, FoldSeconds;
+	float RollSeconds, RollCooldown, RollSpeed;
 };
 
 struct EconomyData

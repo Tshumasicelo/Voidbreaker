@@ -24,7 +24,7 @@ The rules advance in fixed steps of 1/60 second. The Unreal layer passes input i
 | Opening film | `Core/VBOpening`, `AVBWorldView`, `UVBHudWidget` | Built |
 | Data loading | `Core/VBData`, `Core/VBJson` | Built |
 | Camera | `Core/VBCamera`, `AVBWorldView` | Built |
-| Models: ships, enemies, bosses, scenery, the hangar | `Core/VBShips`, `Core/VBFleet`, `Core/VBHangar` | Built in code, about 1,700 to 19,000 triangles each |
+| Models: ships, enemies, bosses, scenery, the hangar | `Core/VBShips`, `Core/VBFleet`, `Core/VBHangar`, and `Core/VBTerrain` for the canyon | Built in code, about 1,700 to 19,000 triangles each |
 | Textures | `tools/make_textures.py`, `Content/Art` | Built in code |
 | Materials | `Content/Python/init_unreal.py` | Built by the editor when the project first opens |
 | Drawing and effects | `AVBWorldView` | Built |
@@ -73,6 +73,18 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 | Projectiles | Pooled, 300 at most. Mission 1 peaks at about 70 |
 | Known gap | Ships use 7 to 13 draw calls each, so busy waves are over the budget. To be measured on a phone and merged in phase 7 |
 | Lights | One directional light and one sky light captured from the sky |
+
+## Cinematic techniques
+
+| Technique | Where it is seen | How it works | Cost on a phone |
+|---|---|---|---|
+| Crepuscular rays | Missions 1, 2, 4, 5, 6 and the opening | `Rays` model and `M_Ray`: two fans of soft light that turn in opposite directions behind the scenery | Low, but they cover much of the screen |
+| Hydraulic erosion | The canyon in mission 2 | `VBTerrain` drops 26,000 raindrops on a hill map, and they carve it. Done once, when the mission starts | About 51,000 triangles in view |
+| Interior mapping | The stations in mission 4 | `M_Room` works out what the eye would see in the room behind each window. No rooms are built | Low: one draw call per station |
+| Shockwave (vapour cone) | Barrel rolls, Phase Shift, the speed pickup, ramming interceptors, the opening | `Shock` model and `M_Ray` | Very low |
+| Quaternion rotation | Barrel rolls and the light fans | Bank and roll are joined as quaternions in `DrawShips`, so they cannot lock up | None |
+
+If a phone is too slow, remove the last copy of the canyon first, then the second light fan.
 
 ## Android
 

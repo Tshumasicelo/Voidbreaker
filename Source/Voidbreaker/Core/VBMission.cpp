@@ -120,6 +120,7 @@ void Mission::Enter(EStage Next)
 		Blackout = BlackoutTimer = 0;
 		Ship.Cloaked = Ship.Phased = Ship.Sieging = false;
 		Ship.SpecialSeconds = 0;
+		Ship.RollLeft = 0;
 		Ship.BarrageLeft = 0;
 		EdgeTarget = Data->Combat.FieldHalfWidth;
 	}

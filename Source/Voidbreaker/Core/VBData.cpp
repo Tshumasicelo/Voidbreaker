@@ -32,7 +32,7 @@ const CombatField CombatFields[] = {
 	VB_FIELD(RockEvery), VB_FIELD(RockHealth), VB_FIELD(RockDamage), VB_FIELD(BlackoutEvery), VB_FIELD(BlackoutSeconds),
 	VB_FIELD(CrusherEvery), VB_FIELD(CrusherHalfWidth), VB_FIELD(CrusherWarn), VB_FIELD(CrusherSeconds), VB_FIELD(CrusherDamage),
 	VB_FIELD(PodEvery), VB_FIELD(PodHealth), VB_FIELD(PodDamage), VB_FIELD(FoldEvery), VB_FIELD(FoldHalfWidth),
-	VB_FIELD(FoldSeconds),
+	VB_FIELD(FoldSeconds), VB_FIELD(RollSeconds), VB_FIELD(RollCooldown), VB_FIELD(RollSpeed),
 };
 #undef VB_FIELD
 

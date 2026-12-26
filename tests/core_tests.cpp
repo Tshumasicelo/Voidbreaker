@@ -461,6 +461,78 @@ static void TestCampaign()
 	PlayCampaigns("Casual player", Bot::Casual(), 5.f);
 }
 
+static void TestBarrelRoll()
+{
+	const vb::CombatData& C = Data.Combat;
+	vb::Mission M;
+	std::string Error;
+	EXPECT(M.Start(Data, 1, { Data.Ships[0], Data.Weapons[0] }, false, 3, Error));
+	M.SkipDialogue();
+	vb::Input In;
+	In.Move.X = -1;
+	In.Roll = true;
+	const float From = M.GetPlayer().Pos.X;
+	M.Advance(vb::StepSeconds, In);
+	EXPECT(M.GetPlayer().Untouchable() && M.GetPlayer().RollSide < 0);
+	// Holding the button gives one roll, and it ends.
+	for (int i = 0; i < 40; ++i) { M.Advance(vb::StepSeconds, In); }
+	EXPECT(!M.GetPlayer().Untouchable() && M.GetPlayer().RollCooldown > 0);
+	EXPECT(From - M.GetPlayer().Pos.X > C.RollSpeed * C.RollSeconds * 0.9f);
+	In.Roll = false;
+	M.Advance(vb::StepSeconds, In);
+	In.Roll = true;
+	M.Advance(vb::StepSeconds, In);
+	EXPECT(!M.GetPlayer().Untouchable()); // Not again until the cooldown is over.
+	In.Roll = false;
+	In.Move.X = 0;
+	while (M.GetPlayer().RollCooldown > 0 && !M.Finished()) { M.Advance(vb::StepSeconds, In); }
+	In.Roll = true;
+	M.Advance(vb::StepSeconds, In);
+	EXPECT(M.GetPlayer().Untouchable() && M.GetPlayer().RollSide > 0); // Left of the middle, so it rolls right.
+	// Rolling into the edge never leaves the field.
+	In.Move.X = 1;
+	for (int i = 0; i < 60 * 30 && !M.Finished() && !M.InDialogue(); ++i)
+	{
+		In.Roll = !In.Roll;
+		M.Advance(vb::StepSeconds, In);
+		EXPECT(std::fabs(M.GetPlayer().Pos.X) <= C.FieldHalfWidth);
+	}
+}
+
+// The canyon must repeat without a seam and stay under the field. Windows must face outward.
+static void TestScenery()
+{
+	const vb::Mesh Ridge = vb::BuildModel(vb::EModel::Ridge), Again = vb::BuildModel(vb::EModel::Ridge);
+	EXPECT(Ridge.size() == 1 && Ridge[0].Surface == vb::ESurface::Land);
+	std::map<int, float> Near, Far;
+	float Highest = 0, Lowest = 1e9f, Middle = 0;
+	for (size_t i = 0; i < Ridge[0].Positions.size(); ++i)
+	{
+		const vb::Vec3 P = Ridge[0].Positions[i];
+		EXPECT(P.Z == Again[0].Positions[i].Z && Ridge[0].Normals[i].Z > 0);
+		Highest = std::max(Highest, P.Z);
+		Lowest = std::min(Lowest, P.Z);
+		if (std::fabs(P.Y) < 300) { Middle = std::max(Middle, P.Z); }
+		const int Key = static_cast<int>(std::lround(P.Y * 10));
+		if (P.X < -vb::RidgeLength / 2 + 0.01f) { Near[Key] = P.Z; }
+		if (P.X > vb::RidgeLength / 2 - 0.01f) { Far[Key] = P.Z; }
+	}
+	EXPECT(Near.size() == 89 && Near == Far);
+	EXPECT(Lowest > -80 && Highest < 760 && Highest > 380 && Middle < 260);
+	std::printf("  Canyon: %.0f to %.0f high, %.0f in the middle\n", static_cast<double>(Lowest), static_cast<double>(Highest), static_cast<double>(Middle));
+
+	size_t Windows = 0;
+	for (const vb::MeshSection& Section : vb::BuildModel(vb::EModel::Habitat))
+	{
+		for (size_t i = 0; Section.Surface == vb::ESurface::Room && i < Section.Positions.size(); ++i, ++Windows)
+		{
+			const vb::Vec3 P = Section.Positions[i], N = Section.Normals[i];
+			EXPECT(P.X * N.X + P.Y * N.Y > 0);
+		}
+	}
+	EXPECT(Windows == 24);
+}
+
 static void TestOpening()
 {
 	using namespace vb::Opening;
@@ -594,6 +666,8 @@ int main(int Count, char** Arguments)
 		{ "Spread cannon", TestSpreadCannon },
 		{ "Camera framing", TestCameraFraming },
 		{ "Models", TestModels },
+		{ "Barrel roll", TestBarrelRoll },
+		{ "Scenery", TestScenery },
 		{ "Opening film", TestOpening },
 		{ "Enemies, bosses and hazards", TestFoes },
 		{ "Specials", TestSpecials },

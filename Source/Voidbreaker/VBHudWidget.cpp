@@ -100,7 +100,7 @@ public:
 		if (!InCombat())
 		{
 			// Controls are hidden, so forget any finger that was on them.
-			for (const TSharedPtr<SVBTouchArea>& Area : { Stick, Fire, Missile, Shield, Special })
+			for (const TSharedPtr<SVBTouchArea>& Area : { Stick, Fire, Missile, Shield, Special, Roll })
 			{
 				Area->Release();
 			}
@@ -125,6 +125,7 @@ public:
 		In.Missile = Missile->IsHeld();
 		In.Shield = Shield->IsHeld();
 		In.Special = Special->IsHeld();
+		In.Roll = Roll->IsHeld();
 		return In;
 	}
 
@@ -401,6 +402,12 @@ private:
 			[
 				RoundButton(Special, 104.f, TEXT("Icon_Special"), [Charged]() { return Picture(Charged() ? TEXT("RoundHot") : TEXT("Round")); },
 					[this, Charged]() { return Charged() ? ToText(Get()->GetLoadout().Ship.SpecialName) : FText::AsPercent(Player() ? Player()->SpecialCharge : 0.f); }, Charged)
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, U(178.f), U(214.f))
+			[
+				RoundButton(Roll, 84.f, TEXT("Icon_Roll"), [this]() { return Picture(Player() && Player()->RollLeft > 0.f ? TEXT("RoundOn") : TEXT("Round")); },
+					[this]() { return Player() && Player()->RollCooldown > 0.f ? FText::AsNumber(FMath::CeilToInt32(Player()->RollCooldown)) : FText::GetEmpty(); },
+					[this]() { return Player() && (Player()->RollCooldown <= 0.f || Player()->RollLeft > 0.f); })
 			]
 		];
 	}
@@ -704,7 +711,7 @@ private:
 	}
 
 	TWeakObjectPtr<AVBGameMode> Game;
-	TSharedPtr<SVBTouchArea> Stick, Fire, Missile, Shield, Special;
+	TSharedPtr<SVBTouchArea> Stick, Fire, Missile, Shield, Special, Roll;
 	FSide Left, Right;
 	TSharedPtr<SHorizontalBox> ControlRow;
 	std::vector<vb::DialogueLine> FilmLines;

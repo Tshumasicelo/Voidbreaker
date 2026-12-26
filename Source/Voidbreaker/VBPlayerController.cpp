@@ -85,5 +85,6 @@ vb::Input AVBPlayerController::ReadInput() const
 	In.Missile = In.Missile || IsInputKeyDown(EKeys::E);
 	In.Shield = In.Shield || IsInputKeyDown(EKeys::Q);
 	In.Special = In.Special || IsInputKeyDown(EKeys::F);
+	In.Roll = In.Roll || IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::R);
 	return In;
 }

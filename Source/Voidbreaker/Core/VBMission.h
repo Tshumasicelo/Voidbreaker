@@ -29,7 +29,7 @@ struct Loadout
 struct Input
 {
 	Vec2 Move; // Each axis from -1 to 1.
-	bool Fire = false, Missile = false, Shield = false, Special = false;
+	bool Fire = false, Missile = false, Shield = false, Special = false, Roll = false;
 };
 
 enum class EStage : uint8_t
@@ -51,7 +51,7 @@ enum class EShot : uint8_t { Laser, Missile, Enemy };
 enum class EPickupEffect : uint8_t { SpeedMultiplier, Invulnerable, ExtraShots, FireRateMultiplier, DamageMultiplier, RestoreHull, Count };
 
 enum class EEvent : uint8_t { PlayerShot, MissileShot, EnemyShot, Hit, Explosion, PlayerHit, ShieldHit, PlayerDestroyed, Pickup, BossWarning, BossPhase, BossDestroyed,
-	PartDestroyed, BeamWarning, BeamFire, Blink, SpecialUsed, ShieldUp, Dash, Heal, Slam };
+	PartDestroyed, BeamWarning, BeamFire, Blink, SpecialUsed, ShieldUp, Dash, Heal, Slam, Roll };
 
 struct Event
 {
@@ -72,11 +72,14 @@ struct Player
 	float BarrageTimer = 0;
 	float SpecialSeconds = 0; // Time left on a special that lasts.
 	bool Cloaked = false, Phased = false, Sieging = false;
+	float RollLeft = 0, RollCooldown = 0; // A barrel roll. Seconds left of each.
+	float RollSide = 1;                   // -1 to the left, 1 to the right.
 	float HitInvulnerable = 0, SinceDamage = 0;
 	float EffectSeconds[static_cast<size_t>(EPickupEffect::Count)] = {};
 	float EffectValue[static_cast<size_t>(EPickupEffect::Count)] = {};
 
 	bool Has(EPickupEffect Effect) const { return EffectSeconds[static_cast<size_t>(Effect)] > 0.f; }
+	bool Untouchable() const { return Phased || RollLeft > 0.f; }
 	float Value(EPickupEffect Effect, float Otherwise) const { return Has(Effect) ? EffectValue[static_cast<size_t>(Effect)] : Otherwise; }
 };
 

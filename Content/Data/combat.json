@@ -58,6 +58,9 @@
   "PodEvery": 3.4,
   "PodHealth": 70,
   "PodDamage": 12,
+  "RollSeconds": 0.45,
+  "RollCooldown": 3.5,
+  "RollSpeed": 520,
   "FoldEvery": 15,
   "FoldHalfWidth": 400,
   "FoldSeconds": 6

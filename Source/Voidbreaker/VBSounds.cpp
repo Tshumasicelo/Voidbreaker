@@ -119,6 +119,7 @@ void UVBSounds::Follow(const vb::Mission& Mission)
 		case vb::EEvent::BeamFire: Play(TEXT("Beam"), 0.9f, 0.2f); break;
 		case vb::EEvent::Slam: Play(TEXT("Slam"), 0.9f, 0.2f); break;
 		case vb::EEvent::Blink: Play(TEXT("Blink"), 0.8f, 0.2f); break;
+		case vb::EEvent::Roll: Play(TEXT("Dash"), 0.9f); break;
 		case vb::EEvent::Dash: Play(TEXT("Dash"), 0.6f, 0.1f); break;
 		case vb::EEvent::SpecialUsed: Play(TEXT("Special")); break;
 		case vb::EEvent::ShieldUp: Play(TEXT("ShieldUp")); break;

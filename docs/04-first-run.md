@@ -30,6 +30,7 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 | Missile | MISSILE | E |
 | Shield | SHIELD | Q |
 | The ship's special, when charged | Button with the star | F |
+| Barrel roll | ROLL (two turning arrows) | Left Shift or R |
 | Skip the opening film | SKIP | Space or Enter |
 | Next line | Tap | Space or Enter |
 | Pause | PAUSE | P |
@@ -47,6 +48,9 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 | The opening film plays with sound, then the hangar music starts | Look for `Void Breaker` errors in the Output Log, and check that `Content/Generated/Audio` has 34 sounds |
 | Each mission has its own sky, light and music | `SetRegion` in `VBWorldView.cpp`, `Follow` in `VBSounds.cpp` |
 | Beams, shields, black holes and closing walls are visible | `DrawThings` in `VBWorldView.cpp`, and the materials `M_Lane` and `M_Ghost` |
+| Mission 1 has light rays from behind the planet | The material `M_Ray` failed to build. Without it the game leaves the rays out |
+| Mission 2 flies over a red canyon that fades into the distance | `M_Land`, `Core/VBTerrain.cpp` |
+| Mission 4 stations have lit rooms that shift as you pass | `M_Room`. If the rooms look mirrored or slide the wrong way, change the sign of `Eye.x` or `Eye.y` in `init_unreal.py` |
 | Models are solid, not inside out | Triangle direction in `VBMeshes.cpp` |
 | The ship is large in the lower half, with enemies ahead | `Core/VBCamera.h` |
 | Text and buttons are a good size | Sizes in `VBHudWidget.cpp` |

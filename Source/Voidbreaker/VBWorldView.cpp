@@ -27,6 +27,24 @@ const FLinearColor KeyColours[] = {
 	FLinearColor(1.f, 0.88f, 0.72f), FLinearColor(0.62f, 0.8f, 1.f), FLinearColor(0.88f, 0.84f, 1.f),
 };
 
+/** The sun behind each region's scenery. Region 3 is inside a nebula and has none. */
+struct FSunView
+{
+	FLinearColor Colour;
+	float Strength;
+	FVector Toward; // Ahead, across and up from the camera.
+	float Size;
+};
+const FSunView Suns[] = {
+	{ FLinearColor::Black, 0.f, FVector::ZeroVector, 1.f },
+	{ FLinearColor(0.27f, 0.43f, 1.f), 0.3f, FVector(3600.0, -1520.0, -1430.0), 3700.f },
+	{ FLinearColor(1.f, 0.19f, 0.04f), 0.26f, FVector(3700.0, 420.0, -150.0), 3000.f },
+	{ FLinearColor::Black, 0.f, FVector::ZeroVector, 1.f },
+	{ FLinearColor(1.f, 0.39f, 0.08f), 0.3f, FVector(2500.0, -650.0, 60.0), 2300.f },
+	{ FLinearColor(0.05f, 1.f, 0.43f), 0.26f, FVector(2500.0, 620.0, 380.0), 2300.f },
+	{ FLinearColor(0.49f, 0.36f, 1.f), 0.24f, FVector(2300.0, 0.0, 40.0), 2100.f },
+};
+
 vb::EModel ShipModel(int32 Tier)
 {
 	// Ship models are listed in the same order as the tiers.
@@ -131,6 +149,9 @@ void AVBWorldView::BeginPlay()
 		bHasMaterials = bHasMaterials && LoadGenerated<UMaterialInterface>(Name) != nullptr;
 	}
 
+	// Without its material a fan of light would be a solid grey sheet, so leave it out.
+	bHasRays = LoadGenerated<UMaterialInterface>(TEXT("M_Ray")) != nullptr;
+
 	// Each lamp has its own strength. The key lamp leads.
 	const float Shares[] = { 1.f, 0.45f, 0.35f };
 	for (int32 i = 0; i < HangarLights.Num(); ++i)
@@ -192,6 +213,13 @@ UMaterialInterface* AVBWorldView::GetModelMaterial(const vb::MeshSection& Sectio
 	case vb::ESurface::Glow: Material = MakeMaterial(TEXT("M_Glow"), Colour); break;
 	case vb::ESurface::Flame: Material = MakeMaterial(TEXT("M_Flame"), Colour); break;
 	case vb::ESurface::Sky: Material = MakeMaterial(TEXT("M_Sky"), Colour); break;
+	case vb::ESurface::Room: Material = MakeMaterial(TEXT("M_Room"), Colour); break;
+	case vb::ESurface::Ray: Material = MakeMaterial(TEXT("M_Ray"), Colour); break;
+	case vb::ESurface::Land:
+		Material = MakeMaterial(TEXT("M_Land"), Colour);
+		Material->SetVectorParameterValue(TEXT("Steep"), FLinearColor(0.025f, 0.007f, 0.009f));
+		Material->SetVectorParameterValue(TEXT("Haze"), FLinearColor(0.023f, 0.003f, 0.0037f));
+		break;
 	}
 	ModelMaterialKeys.Add({ Section.Surface, Colour });
 	ModelMaterials.Add(Material);
@@ -232,7 +260,16 @@ UProceduralMeshComponent* AVBWorldView::MakeModel(vb::EModel Model, ELook Look)
 			Normals.Add(Normal);
 			UVs.Add(FVector2D(Section.U[i], Section.V[i]));
 			// The panel texture runs along the ship, so that is the direction its bumps follow.
-			const FVector Along = FVector(1.0, 0.0, 0.0) - Normal * Normal.X;
+			FVector Along = FVector(1.0, 0.0, 0.0) - Normal * Normal.X;
+			if (Section.Surface == vb::ESurface::Room)
+			{
+				// The rooms behind the glass need the exact direction of a row of windows.
+				const size_t T = i - i % 3;
+				const auto At = [&Section](size_t Index) { return FVector(Section.Positions[Index].X, Section.Positions[Index].Y, Section.Positions[Index].Z); };
+				const FVector E1 = At(T + 1) - At(T), E2 = At(T + 2) - At(T);
+				const double U1 = Section.U[T + 1] - Section.U[T], V1 = Section.V[T + 1] - Section.V[T], U2 = Section.U[T + 2] - Section.U[T], V2 = Section.V[T + 2] - Section.V[T];
+				Along = (E1 * V2 - E2 * V1) * (U1 * V2 - U2 * V1 > 0.0 ? 1.0 : -1.0);
+			}
 			Tangents.Add(FProcMeshTangent(Along.IsNearlyZero(0.01) ? FVector(0.0, 1.0, 0.0) : Along.GetSafeNormal(), false));
 			Triangles.Add(static_cast<int32>(i));
 		}
@@ -247,7 +284,7 @@ UProceduralMeshComponent* AVBWorldView::MakeModel(vb::EModel Model, ELook Look)
 
 UMeshComponent* AVBWorldView::MakeEffect(EEffect Effect)
 {
-	enum class EShape : uint8 { Beam, Flare, Ball, Sheet };
+	enum class EShape : uint8 { Beam, Flare, Ball, Sheet, Fan, Cone };
 	EShape Shape = EShape::Flare;
 	const TCHAR* Material = TEXT("M_Sprite");
 	FLinearColor Colour = FLinearColor::White;
@@ -277,6 +314,10 @@ UMeshComponent* AVBWorldView::MakeEffect(EEffect Effect)
 	case EEffect::LaneGreen: Shape = EShape::Sheet; Material = TEXT("M_Lane"); Colour = FLinearColor(0.09f, 1.f, 0.54f); break;
 	case EEffect::WellCore: Shape = EShape::Ball; Material = TEXT("M_Glow"); Colour = FLinearColor(0.002f, 0.f, 0.006f); Strength = 1.f; break;
 	case EEffect::SignalFlare: Colour = FLinearColor(1.f, 0.04f, 0.05f); Strength = 4.f; break;
+	case EEffect::SunRays: Shape = EShape::Fan; Material = TEXT("M_Ray"); break;
+	case EEffect::SunFlare: break;
+	case EEffect::Shockwave: Shape = EShape::Cone; Material = TEXT("M_Ray"); Colour = FLinearColor(0.21f, 0.79f, 1.f); break;
+	case EEffect::RedShockwave: Shape = EShape::Cone; Material = TEXT("M_Ray"); Colour = FLinearColor(1.f, 0.1f, 0.05f); break;
 	case EEffect::Count: break;
 	}
 
@@ -284,6 +325,10 @@ UMeshComponent* AVBWorldView::MakeEffect(EEffect Effect)
 	if (Shape == EShape::Beam)
 	{
 		Component = MakeModel(vb::EModel::Beam);
+	}
+	else if (Shape == EShape::Fan || Shape == EShape::Cone)
+	{
+		Component = MakeModel(Shape == EShape::Fan ? vb::EModel::Rays : vb::EModel::Shock);
 	}
 	else
 	{
@@ -365,6 +410,7 @@ void AVBWorldView::SetRegion(int32 Region)
 void AVBWorldView::SetDarkness(float Amount)
 {
 	const float Light = 1.f - 0.93f * Amount;
+	SceneLight = Light;
 	Sun->SetIntensity(LightIntensity * Light);
 	SkyGlow->SetIntensity(3.f * Light);
 	if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(TakeModel(vb::EModel::Sky)->GetMaterial(0)))
@@ -380,12 +426,26 @@ void AVBWorldView::DrawScenery(int32 Region)
 	const auto Place = [this](vb::EModel Model, float Across, float Height, float Start, float Speed, float Size, const FRotator& Turn)
 	{
 		constexpr float Length = 3640.f;
-		const float Along = FMath::Fmod(Start + Length * 1000.f - Clock * Speed, Length) - 500.f;
+		const float Past = FMath::Fmod(Start - Clock * Speed, Length);
+		const float Along = (Past < 0.f ? Past + Length : Past) - 500.f;
 		TakeModel(Model)->SetWorldTransform(FTransform(Turn, FVector(Along, Across, Height), FVector(Size)));
 	};
 	const auto Side = [](int32 i) { return i % 2 ? 1.f : -1.f; };
+	if (Region > 0 && Region < static_cast<int32>(UE_ARRAY_COUNT(Suns)) && Suns[Region].Strength > 0.f)
+	{
+		DrawSun(Suns[Region].Colour, Suns[Region].Strength, Suns[Region].Toward, Suns[Region].Size);
+	}
 	switch (Region)
 	{
+	case 2:
+		// Four copies of the canyon, end to end. The last one is lost in the haze.
+		for (int32 i = 0; i < 4; ++i)
+		{
+			constexpr float Length = vb::RidgeLength * 4.f;
+			const float Past = FMath::Fmod(static_cast<float>(i) * vb::RidgeLength - Clock * 110.f, Length);
+			TakeModel(vb::EModel::Ridge)->SetWorldTransform(FTransform(FRotator::ZeroRotator, FVector((Past < 0.f ? Past + Length : Past) - 1500.f, 0.0, -620.0)));
+		}
+		break;
 	case 3:
 		for (int32 i = 0; i < 14; ++i)
 		{
@@ -398,6 +458,11 @@ void AVBWorldView::DrawScenery(int32 Region)
 		{
 			Place(vb::EModel::Gantry, Side(i) * (760.f + static_cast<float>(i % 3) * 260.f), -330.f - static_cast<float>(i % 3) * 150.f, static_cast<float>(i) * 520.f, 60.f,
 				1.5f, FRotator(0.f, 90.f + Side(i) * 7.f, 0.f));
+		}
+		for (int32 i = 0; i < 5; ++i)
+		{
+			Place(vb::EModel::Habitat, Side(i) * (620.f + static_cast<float>(i % 3) * 190.f), -380.f - static_cast<float>(i % 2) * 60.f, static_cast<float>(i) * 728.f + 200.f, 60.f,
+				1.15f + static_cast<float>(i % 3) * 0.25f, FRotator(0.f, Side(i) * -18.f, 0.f));
 		}
 		for (int32 i = 0; i < 3; ++i)
 		{
@@ -420,6 +485,48 @@ void AVBWorldView::DrawScenery(int32 Region)
 		break;
 	default:
 		break;
+	}
+}
+
+void AVBWorldView::DrawSun(const FLinearColor& Colour, float Strength, const FVector& Toward, float Size)
+{
+	if (!bHasRays)
+	{
+		return;
+	}
+	const auto Shine = [](UMeshComponent* Component, const FLinearColor& Tint, float Amount)
+	{
+		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Component->GetMaterial(0)))
+		{
+			Material->SetVectorParameterValue(TEXT("Color"), Tint);
+			Material->SetScalarParameterValue(TEXT("Strength"), Amount);
+		}
+	};
+	const FVector At = Camera->GetComponentLocation() + Toward;
+	// Two fans that turn slowly in opposite directions, so the shafts shimmer.
+	for (int32 i = 0; i < 2; ++i)
+	{
+		UMeshComponent* Fan = TakeEffect(EEffect::SunRays);
+		const FQuat Spin = FRotator(0.f, Clock * (i ? -1.2f : 1.7f), 0.f).Quaternion();
+		Fan->SetWorldTransform(FTransform(FaceCamera.Quaternion() * Spin, At + FVector(-4.0 * i, 0.0, 0.0), FVector(Size * (i ? 0.8f : 1.f))));
+		Shine(Fan, Colour, Strength * (i ? 0.7f : 1.f) * SceneLight);
+	}
+	UMeshComponent* Flare = TakeEffect(EEffect::SunFlare);
+	Flare->SetWorldTransform(FTransform(FaceCamera, At, FVector(Size * 0.55f / 100.f)));
+	Shine(Flare, Colour, Strength * 3.f * SceneLight);
+}
+
+void AVBWorldView::DrawShockwave(EEffect Kind, const FVector& Pos, const FRotator& Rotation, float Size, float Strength)
+{
+	if (!bHasRays)
+	{
+		return;
+	}
+	UMeshComponent* Wave = TakeEffect(Kind);
+	Wave->SetWorldTransform(FTransform(Rotation, Pos, FVector(Size)));
+	if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Wave->GetMaterial(0)))
+	{
+		Material->SetScalarParameterValue(TEXT("Strength"), Strength);
 	}
 }
 
@@ -528,7 +635,19 @@ void AVBWorldView::DrawShips(const vb::Mission& Mission, float Alpha)
 		const FVector Pos = Smooth(Player, Alpha);
 		const float Turn = FMath::Clamp(Player.Velocity.X / 270.f, -1.4f, 1.4f);
 		const ELook Look = Player.Phased ? ELook::Phased : (Player.Cloaked ? ELook::Cloaked : ELook::Normal);
-		TakeModel(ShipModel(Mission.GetLoadout().Ship.Tier), Look)->SetWorldTransform(FTransform(FRotator(0.f, Turn * 7.f, Turn * 34.f), Pos));
+		// A barrel roll is one full turn on top of the bank. Joining the two as quaternions cannot lock up or flip.
+		const float RollTime = Mission.GetData().Combat.RollSeconds;
+		const float Rolled = Player.RollLeft > 0.f ? FMath::Clamp(1.f - Player.RollLeft / RollTime, 0.f, 1.f) : 0.f;
+		const float Spin = 360.f * Player.RollSide * Rolled * Rolled * (3.f - 2.f * Rolled);
+		const FQuat Heading = FRotator(0.f, Turn * 7.f, 0.f).Quaternion() * FRotator(0.f, 0.f, Turn * 34.f * (1.f - Rolled)).Quaternion() * FRotator(0.f, 0.f, Spin).Quaternion();
+		TakeModel(ShipModel(Mission.GetLoadout().Ship.Tier), Look)->SetWorldTransform(FTransform(Heading, Pos));
+
+		// A wave stands in front of the ship whenever it outruns its normal speed.
+		const float Wave = Player.RollLeft > 0.f ? FMath::Sin(UE_PI * Rolled) : (Player.Phased || Player.Has(vb::EPickupEffect::SpeedMultiplier) ? 0.8f : 0.f);
+		if (Wave > 0.05f)
+		{
+			DrawShockwave(EEffect::Shockwave, Pos + FVector(38.0, 0.0, 0.0), FRotator(0.f, Player.RollLeft > 0.f ? Player.RollSide * 28.f : 0.f, 0.f), 50.f, 0.38f * Wave);
+		}
 
 		if (Player.ShieldActive > 0.f || Player.Has(vb::EPickupEffect::Invulnerable))
 		{
@@ -559,6 +678,11 @@ void AVBWorldView::DrawShips(const vb::Mission& Mission, float Alpha)
 		if (Enemy.Meal)
 		{
 			AddFlare(EEffect::HealFlare, Pos, 90.f);
+		}
+		if (Model == vb::EModel::Interceptor && Enemy.Step == 2)
+		{
+			const FVector Way(Enemy.Velocity.Y, Enemy.Velocity.X, 0.0);
+			DrawShockwave(EEffect::RedShockwave, Pos + Way.GetSafeNormal() * 26.0, Way.Rotation(), 32.f, 0.4f);
 		}
 		if (Model == vb::EModel::Interceptor && Enemy.Step == 1)
 		{
@@ -842,6 +966,9 @@ void AVBWorldView::ReadEvents(const vb::Mission& Mission)
 			AddBurst(EEffect::HitFlare, Pos + FVector(0.0, 0.0, 30.0), 0.4f, 350.f);
 			AddBurst(EEffect::Bubble, Pos + FVector(0.0, 0.0, 30.0), 0.5f, Event.Size * 3.6f);
 			break;
+		case vb::EEvent::Roll:
+			AddBurst(EEffect::MuzzleFlare, Pos, 0.25f, 260.f);
+			break;
 		case vb::EEvent::SpecialUsed:
 			AddBurst(EEffect::MuzzleFlare, Pos, 0.4f, 420.f);
 			if (Mission.GetLoadout().Ship.Special == "VoidStorm")
@@ -981,6 +1108,7 @@ void AVBWorldView::SyncOpening(float Time, float DeltaSeconds)
 	SetDarkness(0.72f * Dark);
 	DrawBackground();
 	TakeModel(EModel::Planet)->SetWorldTransform(FTransform(FRotator(70.f, -126.f, 0.f), FVector(3400.0, 2150.0, -1200.0), FVector(95.0))); // Clear of the title.
+	DrawSun(FLinearColor(0.27f, 0.43f, 1.f), 0.3f * Opening::Show(Time, 1.f, Opening::End + 1.f, 2.f), FVector(4300.0, 1450.0, -900.0), 4200.f); // Behind the edge of the planet.
 
 	for (int32 i = 0; i < Opening::Signals && Time < Opening::BridgeFrom; ++i)
 	{
@@ -1010,6 +1138,12 @@ void AVBWorldView::SyncOpening(float Time, float DeltaSeconds)
 		const float Since = Time - Opening::FlyByFrom;
 		const FVector Pos(-120.0 + Since * 260.0 + Since * Since * 160.0, 90.0 - Since * 60.0, 60.0 + Since * 26.0);
 		TakeModel(EModel::Vanguard)->SetWorldTransform(FTransform(FRotator(2.f, -6.f, 26.f - Since * 14.f), Pos, FVector(1.3)));
+		// It breaks away with a wave of light.
+		const float Wave = Opening::Show(Since, 0.7f, 1.7f, 0.35f);
+		if (Wave > 0.f)
+		{
+			DrawShockwave(EEffect::Shockwave, Pos + FVector(46.0, -4.0, 0.0), FRotator(2.f, -6.f, 0.f), 62.f, 0.4f * Wave);
+		}
 	}
 	EndDraw();
 }

@@ -17,11 +17,13 @@ struct Bot
 		Bot B;
 		B.Sight = 170.f;
 		B.ReactionFrames = 17;
+		B.RollsAbove = 110.f;
 		return B;
 	}
 
 	bool Dodges = true;
 	bool UsesAbilities = true;
+	float RollsAbove = 45.f; // How much danger makes it roll.
 	float Sight = 1000.f; // Ignores danger further away than this.
 	int ReactionFrames = 12;
 	int Frame = 0;
@@ -38,7 +40,7 @@ struct Bot
 		}
 		// Let go of the buttons between decisions, because they act on a fresh press.
 		vb::Input In = Held;
-		In.Missile = In.Special = In.Shield = false;
+		In.Missile = In.Special = In.Shield = In.Roll = false;
 		return In;
 	}
 
@@ -174,6 +176,7 @@ struct Bot
 			In.Missile = Boss.Active || M.GetEnemies().size() > 6;
 			In.Special = Boss.Active || M.GetEnemies().size() > 4;
 			In.Shield = BestDanger > 45.f;
+			In.Roll = BestDanger > RollsAbove;
 		}
 		return In;
 	}

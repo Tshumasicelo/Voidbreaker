@@ -19,9 +19,9 @@ The code holds these in `VBStyle::Palette()`. Do not type colours anywhere else.
 
 ## Icons
 
-20 icons, drawn by `tools/make_ui.js` on one 128 x 128 grid. Each is built from the same four parts: dark armour plate, metal outline, cyan energy, and orange for weapons and warnings. To add one, use the same helper functions.
+21 icons, drawn by `tools/make_ui.js` on one 128 x 128 grid. Each is built from the same four parts: dark armour plate, metal outline, cyan energy, and orange for weapons and warnings. To add one, use the same helper functions.
 
-Hangar, Weapons, Missions, Store, Upgrade, Settings, Radar, Target, Shield, Missile, Laser, Special, Speed, Health, Armour, Energy, Currency, Navigation, Pause, Lock.
+Hangar, Weapons, Missions, Store, Upgrade, Settings, Radar, Target, Shield, Missile, Laser, Special, Speed, Health, Armour, Energy, Currency, Navigation, Roll, Pause, Lock.
 
 Store and Health are drawn but not used yet.
 
@@ -62,10 +62,10 @@ Each mission has its own sky, light and scenery, so a screenshot shows where it 
 
 | Mission | Sky and light | Scenery |
 |---|---|---|
-| 1 Outer Frontier | Violet nebula, white light | The planet |
-| 2 Crimson Sector | Dark red, warm light | Asteroids |
+| 1 Outer Frontier | Violet nebula, blue-white rays | The planet, with the sun behind its edge |
+| 2 Crimson Sector | Dark red, low orange sun | An eroded canyon, asteroids |
 | 3 Forgotten Nebula | Deep blue, with radar blackouts | Glowing crystals |
-| 4 Iron Dominion | Black and amber, factory light | Gantries, gate parts, moving machinery |
+| 4 Iron Dominion | Black and amber, factory light | Stations with lit rooms, gantries, gate parts, moving machinery |
 | 5 Abyssal Front | Black and green, cold light | Living spires |
 | 6 Void Throne | Pale violet, silver light | Finished gates |
 

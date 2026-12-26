@@ -67,7 +67,8 @@ public:
 private:
 	/** Effects made from a simple shape and one of the generated materials. */
 	enum class EEffect : uint8 { LaserOuter, LaserCore, OrbTrail, OrbCore, OrbFlare, PickupFlare, PickupBubble, MuzzleFlare, HitFlare, Fire, Bubble,
-		HomingFlare, HealFlare, BeamOuter, BeamCore, SiegeOuter, SiegeCore, LaneRed, LaneAmber, LaneViolet, LaneGreen, WellCore, SignalFlare, Count };
+		HomingFlare, HealFlare, BeamOuter, BeamCore, SiegeOuter, SiegeCore, LaneRed, LaneAmber, LaneViolet, LaneGreen, WellCore, SignalFlare,
+		SunRays, SunFlare, Shockwave, RedShockwave, Count };
 
 	/** Other ways to draw a ship: made of light, or as the Hollow Captain's dark copy. */
 	enum class ELook : uint8 { Normal, Cloaked, Phased, EchoReal, EchoFalse, Hollow, Count };
@@ -96,6 +97,9 @@ private:
 	void DrawBoss(const vb::Mission& Mission, float Alpha);
 	void DrawThings(const vb::Mission& Mission, float Alpha);
 	void DrawScenery(int32 Region);
+	/** Shafts of light from a sun beyond the scenery. Ahead, Across and Up are measured from the camera. */
+	void DrawSun(const FLinearColor& Colour, float Strength, const FVector& Toward, float Size);
+	void DrawShockwave(EEffect Kind, const FVector& Pos, const FRotator& Rotation, float Size, float Strength);
 	void DrawLane(EEffect Colour, float X, float HalfWidth, float Strength, float Height);
 	void SetRegion(int32 Region);
 	void SetDarkness(float Amount);
@@ -151,6 +155,7 @@ private:
 	vb::Vec2 CameraFocus;
 	bool bCameraPlaced = false;
 	bool bHasMaterials = false;
+	bool bHasRays = false;
 	/** The sky and light colours in use. 0 is the hangar. */
 	int32 CurrentRegion = -1;
 	float DyingSeconds = 0.f;
@@ -161,5 +166,7 @@ private:
 	float FollowRate = 9.f;
 	bool bHangarLit = false;
 	float Shake = 0.f;
+	/** 1 in full light, less during a radar blackout. */
+	float SceneLight = 1.f;
 	float Clock = 0.f;
 };

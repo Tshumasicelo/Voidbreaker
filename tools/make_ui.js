@@ -54,6 +54,10 @@ const icons = {
 	Missions: plate(circle(56, 74, 34)) + `<clipPath id="pl"><path d="${circle(56, 74, 31)}"/></clipPath><g clip-path="url(#pl)">${seam('M20 62Q56 78 94 58M20 80Q56 96 94 78', 3)}<path d="M20 74Q40 40 66 40L20 40Z" fill="#36E5F2" opacity=".16"/></g>`
 		+ metal('M16 96C-2 108 60 104 98 74C118 58 116 50 98 56', 4) + solid('M92 8L112 28L92 58L72 28Z') + energy('M92 18L102 28L92 43L82 28Z'),
 
+	// A ship on its side inside two turning arrows.
+	Roll: `<g transform="rotate(-38 64 64) translate(17.9 20.9) scale(.72)">${solid(jet)}<path d="M64 42L67 52L64 60L61 52Z" fill="#12253F"/></g>`
+		+ beam(arc(50, 20, 140), 6) + beam(arc(50, 200, 320), 6) + energy(`M${P(38, 140)}L${P(62, 140)}L${P(51, 166)}ZM${P(38, 320)}L${P(62, 320)}L${P(51, 346)}Z`),
+
 	// A sealed cargo crate.
 	Store: plate('M64 10L110 34L110 90L64 116L18 90L18 34Z') + metal('M18 34L64 58L110 34M64 58L64 116', 4) + seam('M28 48L54 62L54 100L28 86ZM100 48L74 62L74 100L100 86Z')
 		+ energy('M40 23L86 47L86 60L77 65L77 52L31 28Z') + energy('M36 70L46 75L46 83L36 78ZM92 70L82 75L82 83L92 78Z'),
