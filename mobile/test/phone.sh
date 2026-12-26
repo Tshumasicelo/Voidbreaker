@@ -14,6 +14,10 @@ reach() {
 		for _ in 1 2 3; do sleep 2; log | grep -q "ready: $name" && return 0; done
 	done
 	snap "failed_$name"; log | tail -40
+	echo "What Android says:"
+	adb logcat -d -b crash | tail -60
+	adb logcat -d -b main,system,events | grep -iE "voidbreaker|am_kill|am_proc_died|am_crash|lowmemory|chromium|libc +:|DEBUG +:" | grep -v "ViewRootImpl" | tail -90 | cut -c1-260
+	adb shell cat /proc/meminfo | head -3
 	echo "The game did not reach the $name. This was on the screen:"
 	python3 -c "import base64,io,sys; from PIL import Image; b=io.BytesIO(); Image.open(sys.argv[1]).convert('RGB').resize((800,360)).save(b,'JPEG',quality=50); print('PICTURE '+base64.b64encode(b.getvalue()).decode())" "$out/failed_$name.png"
 	exit 1
