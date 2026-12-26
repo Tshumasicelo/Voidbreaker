@@ -78,8 +78,40 @@ void UVBSounds::PlayMusic(FName Track)
 	}
 }
 
-void UVBSounds::Follow(const vb::Mission& Mission)
+void UVBSounds::Hum(FName Name, float Volume, float Pitch)
 {
+	float& Level = HumLevels.FindOrAdd(Name);
+	// Ease toward the new loudness, because a jump would click.
+	Level += ((bSounds ? Volume : 0.f) - Level) * 0.08f;
+	TObjectPtr<UAudioComponent>& Component = Hums.FindOrAdd(Name);
+	if (!Component && Level > 0.004f)
+	{
+		if (USoundBase* Sound = Find(TEXT("Loop_") + Name.ToString()))
+		{
+			Component = UGameplayStatics::CreateSound2D(GetWorld(), Sound, 1.f);
+			if (Component)
+			{
+				Component->FadeIn(0.2f);
+			}
+		}
+	}
+	if (Component)
+	{
+		// Never quite zero, so that the sound keeps its place and does not have to start again.
+		Component->SetVolumeMultiplier(FMath::Max(0.001f, Level));
+		Component->SetPitchMultiplier(Pitch);
+	}
+}
+
+void UVBSounds::Follow(const vb::Mission& Mission, bool bPaused)
+{
+	// The engine works harder as the ship moves faster.
+	const vb::Player& Ship = Mission.GetPlayer();
+	const float Speed = FMath::Min(1.6f, FMath::Sqrt(Ship.Velocity.X * Ship.Velocity.X + Ship.Velocity.Y * Ship.Velocity.Y) / 300.f);
+	const bool bQuiet = bPaused || Mission.Finished();
+	Hum(TEXT("Engine"), bQuiet ? 0.f : (Mission.InDialogue() ? 0.18f : 0.30f + 0.30f * Speed), 0.88f + 0.30f * Speed + (Ship.RollLeft > 0.f ? 0.25f : 0.f));
+	Hum(TEXT("Cabin"), 0.f);
+
 	const vb::EStage Stage = Mission.GetStage();
 	const int32 Number = Mission.GetMission().Number;
 	if (Stage != LastStage)

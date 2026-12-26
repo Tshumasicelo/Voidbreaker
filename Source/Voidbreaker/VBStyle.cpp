@@ -59,6 +59,7 @@ FText ToText(const std::string& Text) { return FText::FromString(UTF8_TO_TCHAR(T
 FSlateFontInfo Body(float Size) { return LoadFont(TEXT("Rajdhani-Bold"), Size); }
 FSlateFontInfo Light(float Size) { return LoadFont(TEXT("Rajdhani-SemiBold"), Size); }
 FSlateFontInfo Title(float Size) { return LoadFont(TEXT("Orbitron-Bold"), Size); }
+FSlateFontInfo Film(float Size, bool bStrong) { return LoadFont(bStrong ? TEXT("Jost-Medium") : TEXT("Jost-Regular"), Size); }
 FSlateFontInfo Comic(float Size) { return LoadFont(TEXT("Exo2-BlackItalic"), Size); }
 
 void LoadPictures(TArray<TObjectPtr<UTexture2D>>& Textures)
@@ -67,8 +68,8 @@ void LoadPictures(TArray<TObjectPtr<UTexture2D>>& Textures)
 	TArray<FPictureInfo> Wanted;
 	for (const TCHAR* Name : { TEXT("Icon_Hangar"), TEXT("Icon_Weapons"), TEXT("Icon_Missions"), TEXT("Icon_Store"), TEXT("Icon_Upgrade"), TEXT("Icon_Settings"), TEXT("Icon_Radar"),
 		TEXT("Icon_Target"), TEXT("Icon_Shield"), TEXT("Icon_Missile"), TEXT("Icon_Laser"), TEXT("Icon_Special"), TEXT("Icon_Speed"), TEXT("Icon_Health"), TEXT("Icon_Armour"),
-		TEXT("Icon_Energy"), TEXT("Icon_Currency"), TEXT("Icon_Navigation"), TEXT("Icon_Pause"), TEXT("Icon_Lock"), TEXT("Round"), TEXT("RoundOn"), TEXT("RoundHot"),
-		TEXT("Stick"), TEXT("Knob"), TEXT("Portrait"), TEXT("NameTab"), TEXT("Logo"), TEXT("BannerWon"), TEXT("BannerLost"),
+		TEXT("Icon_Energy"), TEXT("Icon_Currency"), TEXT("Icon_Navigation"), TEXT("Icon_Roll"), TEXT("Icon_Pause"), TEXT("Icon_Lock"), TEXT("Round"), TEXT("RoundOn"), TEXT("RoundHot"),
+		TEXT("Stick"), TEXT("Knob"), TEXT("Portrait"), TEXT("NameTab"), TEXT("Logo"), TEXT("LogoScene"), TEXT("BannerWon"), TEXT("BannerLost"),
 		TEXT("Portrait_Varkon"), TEXT("Portrait_Drakthul"), TEXT("Portrait_Nyxara"), TEXT("Portrait_Kraevon"), TEXT("Portrait_Zerath"), TEXT("Portrait_Xerathion"),
 		TEXT("Portrait_FoundryColossus"), TEXT("Portrait_MawHerald"), TEXT("Portrait_EchoShade"), TEXT("Portrait_HollowCaptain") })
 	{

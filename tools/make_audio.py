@@ -3,8 +3,11 @@
 
 Run: python3 tools/make_audio.py
 
-Music is written as chords and patterns. Notes that ring past the end of a loop wrap round to its start,
-so every track repeats without a gap.
+Everything here is original. The opening and hangar music is written for this game, with a climbing organ,
+a lonely piano, warm synth and a deep bass in a very large space.
+
+Music is written as chords and patterns. Notes and echoes that ring past the end of a loop wrap round to its
+start, so every track repeats without a gap. Names that start with Music_ or Loop_ repeat in the game.
 """
 import wave
 from concurrent.futures import ProcessPoolExecutor
@@ -48,14 +51,72 @@ def pad_to(signal, seconds):
 
 
 def save(name, signal, peak):
+    """Signals are one long row, or two columns for left and right."""
     signal = signal / max(1e-9, np.abs(signal).max()) * peak
     data = (np.clip(signal, -1, 1) * 32767).astype("<i2")
     with wave.open(str(OUT / (name + ".wav")), "wb") as file:
-        file.setnchannels(1), file.setsampwidth(2), file.setframerate(RATE)
+        file.setnchannels(signal.ndim), file.setsampwidth(2), file.setframerate(RATE)
         file.writeframes(data.tobytes())
 
 
+def space(seconds, seed):
+    """The echo of an enormous empty place, for the left and right ear. Low sounds ring longest."""
+    t = time(seconds)[:, None]
+    noise = np.random.default_rng(seed).standard_normal((len(t), 2))
+    out = np.zeros_like(noise)
+    for low, high, ring in ((30, 400, 1.0), (400, 2500, 0.75), (2500, 9000, 0.35)):
+        for ear in range(2):
+            out[:, ear] += band(noise[:, ear], low, high) * np.exp(-6.9 * t[:, 0] / (seconds * ring))
+    out *= np.minimum(1, t / 0.03)
+    return out / np.sqrt((out ** 2).sum(0))
+
+
+def echo_in(signal, seconds, seed, wrap=False):
+    """Plays a signal (one row or two columns) in that place. With wrap, the echo of the end is heard at the start."""
+    if signal.ndim == 1:
+        signal = np.stack([signal, signal], 1)
+    place = space(seconds, seed)
+    size = len(signal) if wrap else len(signal) + len(place)
+    folded = np.zeros((size, 2))
+    for start in range(0, len(place), size):
+        part = place[start:start + size]
+        folded[:len(part)] += part
+    return np.fft.irfft(np.fft.rfft(signal, size, axis=0) * np.fft.rfft(folded, axis=0), size, axis=0)
+
+
 # ---- Effects ----
+
+def laser(seconds, top, bottom, thump, crack, seed):
+    """A blaster in three parts: a crack of noise, a whistle that dives in pitch, and a deep punch."""
+    t = time(seconds)
+    whistle = np.sin(2 * np.pi * np.cumsum(bottom + (top - bottom) * np.exp(-t / (seconds * 0.16))) / RATE)
+    under = np.sin(np.pi * np.cumsum(bottom + (top - bottom) * np.exp(-t / (seconds * 0.12))) / RATE)
+    punch = np.tanh(2.2 * np.sin(2 * np.pi * np.cumsum(thump * (0.7 + 0.9 * np.exp(-t / 0.018))) / RATE))
+    # Phone speakers cannot play the deepest notes, so the punch also has a part they can.
+    knock = np.sin(2 * np.pi * np.cumsum(thump * 3.2 * (0.6 + 1.2 * np.exp(-t / 0.012))) / RATE)
+    noise = band(hiss(seconds, seed), 500, 7500)
+    # A second, fainter whistle and a little echo make it sound as if it was fired somewhere real.
+    late = int(0.05 * RATE)
+    second = np.concatenate([np.zeros(late), whistle[:-late] * np.exp(-t[:-late] / (seconds * 0.14))])
+    dust = band(hiss(seconds, seed + 40), 300, 4200) * np.exp(-t / 0.085)
+    return (0.34 * whistle * np.exp(-t / (seconds * 0.17)) + 0.13 * second + 0.16 * dust + 0.22 * under * np.exp(-t / (seconds * 0.2)) + 0.62 * punch * np.exp(-t / 0.045)
+            + 0.40 * knock * np.exp(-t / 0.03) + crack * noise * np.exp(-t / 0.028)) * np.minimum(1, t / 0.0008) * np.minimum(1, (seconds - t) / 0.03)
+
+
+def rumble(seconds, seed, parts):
+    """An engine heard through the hull: bands of noise that swell slowly. It repeats without a gap."""
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    out = np.zeros(n)
+    rng = np.random.default_rng(seed)
+    for centre, width, level in parts:
+        spectrum = np.fft.rfft(rng.standard_normal(n)) * np.exp(-((f - centre) / width) ** 2)
+        layer = np.fft.irfft(spectrum, n)
+        turns = rng.integers(1, 4)
+        out += level * layer / layer.std() * (1 + 0.22 * np.sin(2 * np.pi * turns * t / seconds + rng.uniform(0, 6)))
+    return out
+
 
 def boom(seconds, low, seed, size):
     body = np.sin(sweep(low * 2.4, low * 0.6, seconds, 0.4)) * fade(seconds, 0.002, 2.2)
@@ -76,11 +137,10 @@ def chime(notes, gap, ring, bright=0.35):
 
 def effects():
     s = {}
-    p = sweep(1500, 330, 0.15, 0.55)
-    s["Laser"] = ((np.sin(p) + 0.4 * np.sin(2 * p) + 0.2 * np.sign(np.sin(p * 0.5))) * fade(0.15, 0.001, 2.0), 0.34)
-    s["Missile"] = (band(hiss(0.7, 1), 200, 2600) * fade(0.7, 0.05, 1.4) + 0.5 * np.sin(sweep(90, 260, 0.7)) * fade(0.7, 0.03, 1.6), 0.5)
-    p = sweep(720, 210, 0.2, 0.7)
-    s["EnemyShot"] = (np.sin(p + 1.6 * np.sin(p * 1.5)) * fade(0.2, 0.002, 2.2), 0.22)
+    s["Laser"] = (laser(0.26, 7200, 2050, 62, 0.55, 1), 0.46)
+    launch = band(hiss(1.1, 1), 120, 2400) * fade(1.1, 0.03, 1.6) + 0.7 * np.sin(sweep(62, 170, 1.1)) * fade(1.1, 0.02, 1.4)
+    s["Missile"] = (launch + 0.6 * pad_to(laser(0.3, 2600, 500, 58, 0.5, 3), 1.1), 0.55)
+    s["EnemyShot"] = (laser(0.30, 3100, 720, 74, 0.35, 5), 0.34)
     s["Hit"] = (band(hiss(0.08, 2), 900, 7000) * fade(0.08, 0.001, 3) + 0.5 * np.sin(sweep(900, 400, 0.08)) * fade(0.08, 0.001, 3), 0.24)
     s["Explosion"] = (boom(0.8, 60, 3, 1.0), 0.6)
     big = pad_to(boom(2.6, 38, 5, 2.2), 3.0)
@@ -88,7 +148,8 @@ def effects():
         part = boom(1.6, 48, seed, 1.5)
         at = int(delay * RATE)
         big[at:at + len(part)] += 0.6 * part
-    s["BigExplosion"] = (big, 0.9)
+    far = echo_in(big, 3.5, 71)[:, 0]
+    s["BigExplosion"] = (pad_to(big, len(far) / RATE)[:len(far)] + 1.1 * far / np.abs(far).max() * np.abs(big).max() * 0.5, 0.9)
     s["PlayerHit"] = (boom(0.45, 85, 13, 1.2) + 0.4 * np.sign(np.sin(sweep(210, 90, 0.45))) * fade(0.45, 0.002, 3), 0.65)
     p = sweep(1250, 860, 0.3)
     s["ShieldHit"] = ((np.sin(p) + 0.6 * np.sin(p * 1.503)) * fade(0.3, 0.002, 2.6), 0.32)
@@ -110,7 +171,20 @@ def effects():
     s["Buy"] = (chime([523, 659, 784, 1047], 0.07, 0.5), 0.45)
     s["Deny"] = (band(np.sign(np.sin(sweep(196, 165, 0.22))), 60, 1500) * fade(0.22, 0.002, 1.2), 0.3)
     s["Talk"] = (chime([880, 1109], 0.035, 0.09, 0.15), 0.2)
-    s["Ping"] = (chime([1397], 0.01, 1.8, 0.12) + 0.3 * np.roll(chime([1397], 0.01, 1.8, 0.1), int(0.4 * RATE)), 0.4)
+    # In the key of the opening music.
+    ping = chime([880], 0.01, 1.4, 0.10)
+    s["Ping"] = (pad_to(ping, 4.0) + 3.0 * pad_to(echo_in(ping, 3.2, 73)[:, 0], 4.0)[:int(4.0 * RATE)], 0.4)
+    # A ship the size of a city going by.
+    t = time(6.0)
+    near = np.exp(-((t - 2.7) / 1.5) ** 2)
+    s["GiantPass"] = ((rumble(6.0, 81, [(38, 14, 1.0), (72, 18, 0.8), (150, 40, 0.45), (340, 60, 0.18)]) * (0.12 + near) + 0.5 * np.sin(2 * np.pi * np.cumsum(47 - 6 * np.tanh((t - 2.7) / 1.2)) / RATE) * near * 3)
+                      * np.minimum(1, t / 1.0) * np.minimum(1, (6.0 - t) / 1.2), 0.8)
+    s["FlyBy"] = ((band(hiss(3.0, 83), 150, 1800) + 0.8 * rumble(3.0, 85, [(90, 30, 1.0), (240, 60, 0.5)]) * 0.5) * np.exp(-((time(3.0) - 0.9) / 0.55) ** 2), 0.5)
+    deep = np.tanh(2 * np.sin(sweep(82, 30, 4.5, 0.25))) * fade(4.5, 0.004, 1.8) + 0.5 * pad_to(boom(2.2, 40, 87, 2.0), 4.5)
+    s["TitleHit"] = (pad_to(deep, 5.5) + 0.8 * pad_to(echo_in(deep, 4.0, 89)[:, 0], 5.5)[:int(5.5 * RATE)], 0.85)
+    # The player's engine, and the hum inside a ship. The game changes the engine's pitch and loudness with speed.
+    s["Loop_Engine"] = (rumble(8.0, 91, [(52, 14, 1.0), (104, 16, 0.75), (208, 30, 0.42), (345, 26, 0.34), (700, 160, 0.10)]), 0.5)
+    s["Loop_Cabin"] = (rumble(12.0, 93, [(34, 12, 0.8), (88, 26, 0.8), (190, 60, 0.55), (365, 22, 0.40), (560, 90, 0.16)]), 0.4)
     s["Won"] = (chime([392, 494, 587, 784, 988, 1175], 0.13, 1.5), 0.6)
     s["Lost"] = (chime([392, 370, 311, 233], 0.28, 1.5, 0.5), 0.5)
     rise = np.sin(sweep(55, 220, 1.4, 2.0)) * np.linspace(0, 1, int(1.4 * RATE)) ** 1.5
@@ -126,21 +200,33 @@ def note(number):
 
 
 class Track:
+    """A stereo track with a dry part and a part that is sent into a large space."""
+
     def __init__(self, bpm, bars):
         self.beat = 60 / bpm
         self.length = int(bars * 4 * self.beat * RATE)
-        self.out = np.zeros(self.length)
+        self.out = np.zeros((self.length, 2))
+        self.far = np.zeros((self.length, 2))
 
-    def add(self, beat, signal, level):
-        """Adds a sound at a beat. Anything past the end wraps to the start."""
+    def add(self, beat, signal, level, side=0.0, far=0.0):
+        """Adds a sound at a beat. Side is -1 for left to 1 for right. Anything past the end wraps to the start."""
         at = int(beat * self.beat * RATE)
+        ears = np.array([np.cos((side + 1) * np.pi / 4), np.sin((side + 1) * np.pi / 4)]) * level * 1.414
         for start in range(0, len(signal), self.length):
-            part = signal[start:start + self.length]
+            part = signal[start:start + self.length, None] * ears
             index = (at + start + np.arange(len(part))) % self.length
-            self.out[index] += level * part
+            self.out[index] += part * (1 - far * 0.5)
+            if far:
+                self.far[index] += part * far
 
     def echo(self, beats, amount):
-        self.out += amount * np.roll(self.out, int(beats * self.beat * RATE)) + amount ** 2 * np.roll(self.out, int(2 * beats * self.beat * RATE))
+        """Repeats that bounce from ear to ear."""
+        step = int(beats * self.beat * RATE)
+        self.out += amount * np.roll(self.out, step, 0)[:, ::-1] + amount ** 2 * np.roll(self.out, 2 * step, 0)
+
+    def finish(self, name, ring, wet, drive=1.1, peak=0.8):
+        mixed = self.out + wet * echo_in(self.far, ring, 61, wrap=True)
+        save("Music_" + name, np.tanh(drive * mixed / np.abs(mixed).max()), peak)
 
 
 def pad_sound(number, seconds, bright, seed):
@@ -154,6 +240,56 @@ def pad_sound(number, seconds, bright, seed):
             out += np.sin(2 * np.pi * f * harmonic * t + start * harmonic) / harmonic * np.exp(-harmonic * f / bright)
     swell = np.minimum(1, t / (seconds * 0.35)) * np.minimum(1, (seconds + 1.2 - t) / 1.2)
     return out * swell * (1 + 0.15 * np.sin(2 * np.pi * 0.23 * t))
+
+
+def organ(number, seconds, attack=0.08):
+    """Pipes: steady waves that start with a little breath."""
+    t = time(seconds + 0.5)
+    f = note(number)
+    out = np.zeros(len(t))
+    for pipe, level in ((0.5, 0.45), (1, 1.0), (2, 0.6), (3, 0.20), (4, 0.28), (6, 0.07), (8, 0.09)):
+        if f * pipe < 7000:
+            out += level * (np.sin(2 * np.pi * f * pipe * t) + 0.5 * np.sin(2 * np.pi * f * pipe * 1.0015 * t + pipe))
+    breath = band(hiss(len(t) / RATE, number)[:len(t)], f, f * 6) * np.exp(-t / 0.05)
+    return (out + 0.5 * breath) * np.minimum(1, t / attack) * np.minimum(1, (seconds + 0.5 - t) / 0.5) * (1 + 0.04 * np.sin(2 * np.pi * 5.1 * t))
+
+
+def piano(number, seconds, touch=0.5):
+    """A soft piano. A harder touch is brighter."""
+    t = time(seconds)
+    f = note(number)
+    out = np.zeros(len(t))
+    for k in range(1, 15):
+        pitch = f * k * np.sqrt(1 + 0.00035 * k * k)
+        if pitch > 9000:
+            break
+        level = np.exp(-k * f / (900 + 3200 * touch)) / k ** 0.9
+        fall = (0.45 + f / 900) * (1 + 0.32 * k)
+        out += level * (np.sin(2 * np.pi * pitch * t) + 0.8 * np.sin(2 * np.pi * (pitch + 0.35) * t + 0.7 * k)) * (0.75 * np.exp(-fall * t) + 0.25 * np.exp(-fall * 0.25 * t))
+    hammer = band(hiss(seconds, number + 300), 80, 900) * np.exp(-t / 0.012)
+    return (out + 0.18 * hammer) * np.minimum(1, t / 0.002) * np.minimum(1, (seconds - t) / 0.2)
+
+
+def voice(number, seconds, seed=0):
+    """A far, wordless voice."""
+    t = time(seconds)
+    f = note(number) * 2 ** (np.sin(2 * np.pi * 5.0 * t) * np.minimum(1, t / 1.5) * 0.18 / 12)
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    base = note(number)
+    out = np.zeros(len(t))
+    for k in range(1, 22):
+        pitch = base * k
+        shape = sum(g * np.exp(-((pitch - centre) / width) ** 2) for centre, width, g in ((620, 160, 1.0), (1050, 200, 0.55), (2600, 380, 0.16), (320, 200, 0.4)))
+        out += shape * np.sin(k * phase) / k ** 0.3
+    breath = band(hiss(seconds, 400 + seed + number), 900, 4500) * 0.08
+    return (out + breath) * np.sin(np.pi * np.minimum(1, t / seconds) ** 0.7) ** 1.3
+
+
+def deep(number, seconds):
+    """A bass so low that it is felt. It has a quiet octave for small speakers."""
+    t = time(seconds)
+    f = note(number)
+    return (np.sin(2 * np.pi * f * t) + 0.28 * np.sin(4 * np.pi * f * t) + 0.10 * np.sin(6 * np.pi * f * t)) * np.minimum(1, t / 0.4) * np.minimum(1, (seconds - t) / 0.8)
 
 
 def pluck(number, seconds, bright):
@@ -190,8 +326,6 @@ MINOR, MAJOR, SUS, DIM = (0, 3, 7, 10), (0, 4, 7, 11), (0, 5, 7, 12), (0, 3, 6, 
 EIGHTHS = [i * 0.5 for i in range(8)]
 SIXTEENTHS = [i * 0.25 for i in range(16)]
 SONGS = {
-    "Opening": (60, 8, [(38, MINOR), (34, MAJOR), (41, SUS), (36, SUS)], 1500, [], [0], None, 0),
-    "Hangar": (84, 16, [(45, MINOR), (41, MAJOR), (36, MAJOR), (43, SUS)], 1900, [0, 1, 2.5, 3], [0, 2.5], ([0, 2.5], [2], EIGHTHS), 0.35),
     "Region1": (116, 16, [(45, MINOR), (41, MAJOR), (48, MAJOR), (43, SUS)], 2600, EIGHTHS, [0, 1.5, 3], ([0, 1, 2, 3], [1, 3], EIGHTHS), 0.62),
     "Region2": (126, 16, [(40, MINOR), (43, MAJOR), (38, MINOR), (35, SUS)], 2300, SIXTEENTHS[::3], [0, 0.75, 1.5, 2.5, 3], ([0, 1, 2, 3], [1, 3], SIXTEENTHS), 0.72),
     "Region3": (104, 16, [(37, MINOR), (45, MAJOR), (44, SUS), (40, MAJOR)], 3200, [0, 0.75, 1.5, 2.25, 3, 3.75], [0, 2], ([0, 2.5], [2], EIGHTHS), 0.5),
@@ -211,7 +345,7 @@ def song(name):
         root, shape = chords[step % len(chords)]
         start, seconds = step * hold * 4, hold * 4 * track.beat
         for i, tone in enumerate(shape):
-            track.add(start, pad_sound(root + 12 + tone, seconds, bright, 50 + i), 0.085)
+            track.add(start, pad_sound(root + 12 + tone, seconds, bright, 50 + i), 0.085, side=(-0.7, 0.4, -0.3, 0.8)[i], far=0.7)
         for bar in range(hold):
             for beat in bass_beats:
                 track.add(start + bar * 4 + beat, bass(root - 12 if root > 40 else root, track.beat * 0.45, 1.6), 0.26)
@@ -219,18 +353,87 @@ def song(name):
                 # The pattern climbs, and rises an octave in the second half of the track.
                 order = [0, 2, 1, 3, 2, 1, 3, 0]
                 high = 36 if step >= bars // hold // 2 else 24
-                track.add(start + bar * 4 + beat, pluck(root + high + shape[order[(i + bar * 3) % 8]], 0.7, bright), 0.10)
-    if name == "Opening":
-        for beat, tone in ((0, 74), (6, 77), (12, 81), (16, 79), (24, 82), (28, 86)):
-            track.add(beat, pluck(tone, 3.0, 900), 0.22)
+                track.add(start + bar * 4 + beat, pluck(root + high + shape[order[(i + bar * 3) % 8]], 0.7, bright), 0.10, side=0.55 * (-1) ** i, far=0.45)
     track.echo(0.75, 0.32)
     if kit:
         drums(track, bars, *kit, level * 0.55)
-    save("Music_" + name, np.tanh(1.15 * track.out / np.abs(track.out).max()), 0.8)
+    # A far voice over the second half, so that every region sounds like space and not like a machine.
+    for step in range(bars // hold // 2, bars // hold, 2):
+        root, shape = chords[step % len(chords)]
+        track.add(step * hold * 4, voice(root + 24 + shape[2], hold * 4 * track.beat * 1.4), 0.10, far=1.0)
+    track.finish(name, 3.2, 0.55)
+
+
+def opening():
+    """Written against Core/VBOpening.h. One beat is one second, and the film's cuts fall on these bars."""
+    track = Track(60, 12)
+    chords = [  # Bass, then the hand. One bar each.
+        (26, [50, 57, 62]), (26, [50, 57, 60, 64, 65]), (34, [50, 53, 57, 62]), (31, [50, 55, 58, 64]),
+        (29, [53, 57, 62, 64]), (28, [52, 55, 60, 62]), (33, [52, 57, 62, 64]), (34, [53, 57, 62, 65]),
+        (36, [55, 60, 64, 67]), (38, [54, 57, 62, 64, 66]), (26, [50, 57, 62, 66, 69]), (26, [50, 57, 62]),
+    ]
+    # How strongly each layer plays in each bar.
+    pads = [0.45, 0.6, 0.65, 0.6, 0.6, 0.65, 0.8, 1.25, 1.25, 0.85, 1.25, 0.5]
+    pipes = [0, 0.25, 0.2, 0.3, 0.45, 0.55, 0.8, 1.5, 1.5, 0.8, 1.4, 0]
+    runs = [0, 0, 0, 0, 0.35, 0.5, 0.75, 1.5, 1.5, 0.7, 0.9, 0]
+    for bar, (low, hand) in enumerate(chords):
+        track.add(bar * 4, deep(low, 4.6), 0.34 * (0.22 + 0.78 * pads[bar] ** 2))
+        for i, tone in enumerate(hand):
+            side = -0.8 + 1.6 * i / (len(hand) - 1)
+            track.add(bar * 4, pad_sound(tone, 4.0, 1500, 60 + i), 0.060 * pads[bar], side, 0.9)
+            if pipes[bar]:
+                track.add(bar * 4, organ(tone, 4.0, 0.5), 0.045 * pipes[bar], side * 0.6, 0.7)
+        if runs[bar]:
+            # The organ climbs in groups of three against the beat, so it never seems to land.
+            ladder = [n + 12 for n in hand] + [n + 24 for n in hand]
+            for i in range(16):
+                level = runs[bar] * (0.75 + 0.25 * (i % 3 == 0)) * 0.055
+                track.add(bar * 4 + i * 0.25, organ(ladder[(i % 3) * 2 % len(ladder) + (i // 3) % 3], 0.24, 0.012), level, 0.5 * np.sin(i * 1.3), 0.6)
+    melody = [  # Beat, note, touch.
+        (2.0, 69, 0.3), (3.5, 74, 0.3), (5.0, 76, 0.35), (6.5, 72, 0.3), (9.0, 70, 0.3), (10.5, 69, 0.3), (12.0, 74, 0.35), (14.5, 67, 0.3),
+        (16.0, 77, 0.4), (17.5, 76, 0.4), (19.0, 69, 0.4), (20.0, 74, 0.45), (21.5, 72, 0.45), (23.0, 67, 0.45), (24.0, 76, 0.5), (25.5, 81, 0.5), (27.0, 79, 0.5),
+        (28.0, 82, 0.8), (29.5, 81, 0.7), (31.0, 77, 0.65), (32.0, 79, 0.75), (33.5, 76, 0.7), (35.0, 84, 0.7),
+        (36.0, 81, 0.6), (37.5, 78, 0.5), (39.0, 76, 0.4), (40.0, 86, 0.85), (42.0, 81, 0.6), (43.5, 78, 0.4), (45.0, 74, 0.3),
+    ]
+    for beat, tone, touch in melody:
+        track.add(beat, piano(tone, 5.0, touch), 0.15 + 0.16 * touch, 0.15 * np.sin(beat), 0.65)
+        if touch >= 0.6:
+            track.add(beat, piano(tone - 12, 5.0, touch), 0.10, -0.2, 0.6)
+    for beat, tone, seconds, level in ((4, 69, 4.5, 0.10), (12, 74, 5, 0.10), (20, 72, 4.5, 0.12), (24, 76, 4.5, 0.16), (28, 77, 4.5, 0.24), (32, 79, 4.5, 0.24), (36, 78, 4.5, 0.18), (40, 81, 6, 0.24)):
+        track.add(beat, voice(tone, seconds), level, 0.25 * np.sin(beat), 1.0)
+    rise = band(hiss(4.0, 95), 300, 5000) * np.linspace(0, 1, int(4.0 * RATE)) ** 3
+    track.add(24, rise, 0.10, 0, 0.6)
+    track.finish("Opening", 6.0, 0.95, 1.35, 0.88)
+
+
+def hangar():
+    """Quiet and wide, with a piece of the opening's tune."""
+    track = Track(72, 16)
+    chords = [(26, [50, 57, 60, 64]), (34, [50, 53, 57, 62]), (29, [53, 57, 60, 67]), (31, [50, 55, 58, 62])]
+    tune = [(0, 69), (1.5, 74), (3, 76), (6, 72), (8, 70), (9.5, 69), (11, 65), (16, 69), (17.5, 72), (19, 77), (22, 76), (24, 74), (25.5, 70), (27, 67)]
+    beat_sound = np.tanh(1.6 * np.sin(sweep(95, 42, 0.4, 0.4)) * fade(0.4, 0.004, 2.0))
+    for step in range(8):
+        low, hand = chords[step % 4]
+        start = step * 8
+        track.add(start, deep(low, 8 * track.beat), 0.26)
+        for i, tone in enumerate(hand):
+            track.add(start, pad_sound(tone, 8 * track.beat, 1300, 70 + i), 0.055, -0.8 + 0.53 * i, 0.9)
+            if step >= 4:
+                track.add(start, organ(tone, 8 * track.beat, 1.2), 0.020, 0.5 - 0.33 * i, 0.8)
+        for i in range(16):
+            track.add(start + i * 0.5, pluck(hand[(i * 3) % 4] + 24, 0.9, 1500), 0.030 + 0.015 * (step >= 4), 0.7 * (-1) ** i, 0.7)
+        for beat in range(8):
+            track.add(start + beat, beat_sound, 0.13 if beat % 2 == 0 else 0.07)
+    for beat, tone in tune:
+        track.add(beat, piano(tone, 5.0, 0.35), 0.20, 0.2, 0.6)
+        track.add(beat + 32, piano(tone + (12 if beat < 16 else 0), 5.0, 0.4), 0.17, -0.2, 0.7)
+    for beat, tone in ((8, 69), (24, 70), (40, 74), (56, 74)):
+        track.add(beat, voice(tone, 7.0), 0.09, 0, 1.0)
+    track.finish("Hangar", 5.0, 0.8, 1.15, 0.72)
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor() as pool:
-        for done in [pool.submit(effects)] + [pool.submit(song, name) for name in SONGS]:
+        for done in [pool.submit(effects), pool.submit(opening), pool.submit(hangar)] + [pool.submit(song, name) for name in SONGS]:
             done.result()

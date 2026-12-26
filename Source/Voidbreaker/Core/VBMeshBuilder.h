@@ -460,6 +460,7 @@ constexpr uint32_t FlameBlue = 0x2FA8FF;
 
 void BuildHangar(Builder& B);
 void BuildRidge(Builder& B);
+void BuildBoulder(Builder& B);
 
 // Builds the enemies, bosses and scenery. Returns false for models that belong to another file.
 bool BuildFleet(Builder& B, EModel Model);

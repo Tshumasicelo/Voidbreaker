@@ -682,6 +682,7 @@ bool BuildFleet(Builder& B, EModel Model)
 	case EModel::Spire: Spire(B); break;
 	case EModel::Gate: Gate(B); break;
 	case EModel::Ridge: BuildRidge(B); break;
+	case EModel::Boulder: BuildBoulder(B); break;
 	case EModel::Habitat: Habitat(B); break;
 	case EModel::Rays: Rays(B); break;
 	case EModel::Shock: Shock(B); break;

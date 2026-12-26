@@ -28,6 +28,8 @@ constexpr float U(float Size) { return Size * Unit; }
 FText ToText(const std::string& Text);
 
 /** Body is for information, Title for headings, and Comic for names and shouting. */
+/** Thin, open letters for the opening film. */
+FSlateFontInfo Film(float Size, bool bStrong);
 FSlateFontInfo Body(float Size);
 FSlateFontInfo Light(float Size);
 FSlateFontInfo Title(float Size);

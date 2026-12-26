@@ -103,6 +103,7 @@ private:
 	void DrawLane(EEffect Colour, float X, float HalfWidth, float Strength, float Height);
 	void SetRegion(int32 Region);
 	void SetDarkness(float Amount);
+	void SetStars(float Strength);
 	void DrawShots(const vb::Mission& Mission, float Alpha);
 	void DrawBursts(float DeltaSeconds);
 	void BeginDraw(bool bInHangar);
@@ -165,6 +166,7 @@ private:
 	/** How closely the camera follows. It eases off while a boss is introduced. */
 	float FollowRate = 9.f;
 	bool bHangarLit = false;
+	bool bFilmLight = false;
 	float Shake = 0.f;
 	/** 1 in full light, less during a radar blackout. */
 	float SceneLight = 1.f;

@@ -163,15 +163,6 @@ const round = {
 	Knob: svg(160, 160, `<circle cx="80" cy="80" r="66" fill="url(#f)" stroke="#050B1A" stroke-width="8"/><circle cx="80" cy="80" r="66" fill="none" stroke="url(#metal)" stroke-width="4"/><circle cx="80" cy="80" r="55" fill="none" stroke="#36E5F2" stroke-width="3" filter="url(#glow)"/><path d="M36 62A48 48 0 0 1 124 62A80 56 0 0 0 36 62Z" fill="#fff" opacity=".16"/>`, `<radialGradient id="f"><stop offset="0" stop-color="#2C7E98" stop-opacity=".85"/><stop offset="1" stop-color="#0F2F4B" stop-opacity=".92"/></radialGradient>`),
 };
 
-// The logo: metal letters over a broken ring, cut by a streak of light, as on the reference menu.
-const logo = svg(1100, 330, `
-	<g fill="none" stroke-linecap="butt"><path d="M392 214A170 120 0 0 1 705 110M720 150A170 120 0 0 1 420 255" stroke="#438CFF" stroke-width="7" filter="url(#glow)"/><path d="M365 214A196 142 0 0 1 700 74" stroke="#36E5F2" stroke-width="2.5" opacity=".8"/></g>
-	<path d="M300 306L800 22L560 188Z" fill="#8FF6FF" opacity=".85" filter="url(#glow)"/>
-	<g font-family="Orb" font-size="104" text-anchor="middle" letter-spacing="2"><text x="550" y="202" fill="#050B1A" stroke="#050B1A" stroke-width="18" stroke-linejoin="round">VOID BREAKER</text><text x="550" y="202" fill="url(#lg)" stroke="#D8FDFF" stroke-width="1.5">VOID BREAKER</text></g>
-	<path d="M330 292L806 16L590 172Z" fill="#fff" opacity=".28"/>`,
-	fill('lg', [[0, '#FFFFFF', 1], [0.42, '#BFE9FA', 1], [0.52, '#3FA4D8', 1], [0.75, '#7FE0F6', 1], [1, '#D8FDFF', 1]]));
-
-// The comic banner from the reference bridge scene.
 const star = (x, y, r, t) => `<path transform="translate(${x} ${y}) rotate(${t}) scale(${r})" d="M0-1L.27-.33L.98-.3L.42.13L.6.82L0 .42L-.6.82L-.42.13L-.98-.3L-.27-.33Z" fill="#FFC93C" stroke="#050B1A" stroke-width=".16" stroke-linejoin="round"/>`;
 const banner = (text, a, b) => svg(1200, 250, `
 	<g opacity=".9">${Array.from({ length: 13 }, (_, i) => `<path d="M${20 + (i * 37) % 90} ${60 + i * 11}H${1180 - (i * 53) % 110}" stroke="#36B8F2" stroke-width="${1 + i % 3}"/>`).join('')}</g>
@@ -185,7 +176,7 @@ for (const [name, body] of Object.entries(icons)) jobs.push(['Icon_' + name, svg
 // Stretching frames are drawn at 3/4 size, which makes their corners 45 units on a 1080-high screen.
 for (const [name, body] of Object.entries(frames)) jobs.push([name, body, 0.75]);
 for (const [name, body] of Object.entries(round)) jobs.push([name, body, 1]);
-jobs.push(['Logo', logo, 1], ['BannerWon', banner('MISSION ACCOMPLISHED', '#FFD65C', '#FF8A1E'), 1], ['BannerLost', banner('SHIP DESTROYED', '#FF8C7A', '#D2202C'), 1]);
+jobs.push(['BannerWon', banner('MISSION ACCOMPLISHED', '#FFD65C', '#FF8A1E'), 1], ['BannerLost', banner('SHIP DESTROYED', '#FF8C7A', '#D2202C'), 1]);
 
 (async () => {
 	fs.mkdirSync(OUT, { recursive: true });

@@ -14,6 +14,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SSafeZone.h"
+#include "Widgets/Layout/SSpacer.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -170,7 +171,7 @@ private:
 	TSharedRef<SWidget> BuildStatus()
 	{
 		return SNew(SVerticalBox).Visibility(EVisibility::HitTestInvisible)
-			+ SVerticalBox::Slot().AutoHeight()[Image(TEXT("Logo"), 236.f, 71.f)]
+			+ SVerticalBox::Slot().AutoHeight()[Image(TEXT("Logo"), 186.f, 80.f)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(U(10.f), 0.f, 0.f, U(6.f))
 			[
 				Label([this]()
@@ -549,83 +550,156 @@ private:
 
 	// ---- Opening film ----
 
-	float Film() const { return Game.IsValid() ? Game->GetOpeningTime() : -1.f; }
+	float FilmTime() const { return Game.IsValid() ? Game->GetOpeningTime() : -1.f; }
 
 	const vb::DialogueLine* FilmLine() const
 	{
-		const int32 Index = vb::Opening::Line(Film());
+		const int32 Index = vb::Opening::Line(FilmTime());
 		return Index >= 0 && Index < static_cast<int32>(FilmLines.size()) ? &FilmLines[static_cast<size_t>(Index)] : nullptr;
+	}
+
+	/** Words whose letters drift apart while light crosses them. */
+	TSharedRef<SWidget> BuildWords(const vb::Opening::Words& Card)
+	{
+		const vb::Opening::Words* Shown = &Card;
+		const FString Text = UTF8_TO_TCHAR(Card.Text);
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (int32 i = 0; i < Text.Len(); ++i)
+		{
+			const float Place = static_cast<float>(i) / static_cast<float>(FMath::Max(1, Text.Len() - 1));
+			const TSharedRef<SOverlay> Letter = SNew(SOverlay);
+			if (Card.Crossing)
+			{
+				// The edge of an unlit letter, drawn as an outline around nothing.
+				FSlateFontInfo Edge = Film(Card.Size, true);
+				Edge.OutlineSettings.OutlineSize = 1;
+				Edge.OutlineSettings.OutlineColor = FLinearColor(0.19f, 0.13f, 0.09f, 1.f);
+				Letter->AddSlot()
+				[
+					Fade(SNew(STextBlock).Font(Edge).ColorAndOpacity(FLinearColor::Black).Text(FText::FromString(Text.Mid(i, 1))),
+						[this, Shown]() { return vb::Opening::LetterEdge(*Shown, FilmTime()); })
+				];
+			}
+			Letter->AddSlot()
+			[
+				SNew(STextBlock).Font(Film(Card.Size, Card.Crossing)).Text(FText::FromString(Text.Mid(i, 1)))
+				.ColorAndOpacity_Lambda([this, Shown, Place]()
+				{
+					// Dark letters are clear, not black, so that the edge behind them shows.
+					const vb::Colour Light = vb::Opening::LetterLight(*Shown, FilmTime(), Place);
+					const float Most = FMath::Max3(Light.R, Light.G, Light.B);
+					const auto Part = [Most](float Value) { return static_cast<uint8>(FMath::RoundToInt32(255.f * Value / FMath::Max(0.001f, Most))); };
+					FLinearColor Colour(FColor(Part(Light.R), Part(Light.G), Part(Light.B))); // Screen colours to linear.
+					Colour.A = Most;
+					return FSlateColor(Colour);
+				})
+			];
+			Row->AddSlot().AutoWidth()
+			[
+				SNew(SBox).Padding_Lambda([this, Shown]() { return FMargin(U(Shown->Size * vb::Opening::Spread(*Shown, FilmTime()) * 0.5f), 0.f); })
+				[
+					Letter
+				]
+			];
+		}
+		// Two flexible spaces hold the words at their height on every screen shape.
+		return SNew(SVerticalBox).Visibility_Lambda([this, Shown]() { return ShowIf(FilmTime() >= Shown->From && FilmTime() <= Shown->To, EVisibility::HitTestInvisible); })
+			+ SVerticalBox::Slot().FillHeight(Card.Across)[SNew(SSpacer)]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Row]
+			+ SVerticalBox::Slot().FillHeight(1.f - Card.Across)[SNew(SSpacer)];
 	}
 
 	TSharedRef<SWidget> BuildOpening()
 	{
-		namespace Film_ = vb::Opening;
 		if (Game.IsValid())
 		{
 			FilmLines = Game->GetData().Scene(0, "Opening");
 		}
-		const auto Part = [this](float From, float To, float FadeSeconds) { return [this, From, To, FadeSeconds]() { return Film_::Show(Film(), From, To, FadeSeconds); }; };
 		const auto Line = [this]() { return FilmLine(); };
+		FSlateFontInfo SpeakerFont = Film(17.f, true);
+		SpeakerFont.LetterSpacing = 420;
 		const TSharedRef<SWidget> Bridge = SNew(SOverlay)
-			+ SOverlay::Slot()[Solid(Palette().Navy)]
-			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(0.f, U(76.f), 0.f, 0.f)[Image(TEXT("Bridge"), 1280.f, 388.f)]
-			+ SOverlay::Slot().VAlign(VAlign_Bottom).HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, U(54.f))
+			+ SOverlay::Slot()[Solid(FLinearColor::Black)]
+			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(0.f, U(92.f), 0.f, 0.f)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				// The picture leans in slowly, inside a frame that does not move.
+				SNew(SBox).WidthOverride(U(1280.f)).HeightOverride(U(388.f)).Clipping(EWidgetClipping::ClipToBounds)
 				[
-					Icon([Line]() { return Picture(Line() ? PortraitFor(SpeakerName(*Line())) : NAME_None); }, 120.f)
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(U(22.f), 0.f, 0.f, 0.f)
-				[
-					SNew(SBox).WidthOverride(U(640.f))
+					SNew(SBox).RenderTransformPivot(FVector2D(0.5, 0.5))
+					.RenderTransform_Lambda([this]()
+					{
+						const float Part = FMath::Clamp((FilmTime() - vb::Opening::BridgeFrom) / (vb::Opening::BridgeTo - vb::Opening::BridgeFrom), 0.f, 1.f);
+						return TOptional<FSlateRenderTransform>(FSlateRenderTransform(1.02f + 0.05f * Part));
+					})
 					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[Label([Line]() { return Line() ? ToText(Line()->Speaker) : FText::GetEmpty(); }, Comic(20.f), Palette().Gold)]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(6.f), 0.f, 0.f)
-						[
-							SNew(STextBlock).Font(Light(26.f)).ColorAndOpacity(Palette().White).AutoWrapText(true)
-							.Text_Lambda([Line]() { return Line() ? ToText(Line()->Text) : FText::GetEmpty(); })
-						]
+						Image(TEXT("Bridge"), 1280.f, 388.f)
+					]
+				]
+			]
+			+ SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(0.f, U(518.f), 0.f, 0.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					Label([Line]() { return Line() ? ToText(Line()->Speaker) : FText::GetEmpty(); }, SpeakerFont, FLinearColor(0.69f, 0.36f, 0.20f))
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, U(8.f), 0.f, 0.f)
+				[
+					SNew(SBox).WidthOverride(U(900.f))
+					[
+						SNew(STextBlock).Font(Film(27.f, false)).ColorAndOpacity(Palette().White).AutoWrapText(true).Justification(ETextJustify::Center)
+						.Text_Lambda([Line]() { return Line() ? ToText(Line()->Text) : FText::GetEmpty(); })
 					]
 				]
 			];
-		return SNew(SOverlay)
-			.Visibility_Lambda([this]() { return ShowIf(Film() >= 0.f, EVisibility::Visible); })
-			+ SOverlay::Slot()[Fade(Bridge, Part(Film_::BridgeFrom, Film_::BridgeTo, 0.5f))]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Fade(Image(TEXT("Logo"), 820.f, 246.f), Part(Film_::TitleFrom, Film_::End, 0.7f))]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-				[
-					Fade(Label(LOCTEXT("Tagline", "BEYOND THE STARS. BEYOND THE KNOWN."), Title(17.f), Palette().Silver), Part(Film_::TitleFrom + 1.2f, Film_::End, 0.7f))
-				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, U(70.f), 0.f, 0.f)
-				[
-					Fade(Label(LOCTEXT("Studio", "POWERED BY ASPECT STUDIOS"), Title(22.f), Palette().Gold), Part(Film_::StudioFrom, Film_::End, 0.8f))
-				]
-			]
-			// Black at the start, between scenes and at the end.
+		const TSharedRef<SOverlay> Screen = SNew(SOverlay)
+			.Visibility_Lambda([this]() { return ShowIf(FilmTime() >= 0.f, EVisibility::Visible); })
 			+ SOverlay::Slot()
 			[
-				SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(FilmTime() >= vb::Opening::BridgeFrom && FilmTime() < vb::Opening::BridgeTo, EVisibility::HitTestInvisible); })
 				[
-					Fade(Solid(FLinearColor::Black), [this]()
-					{
-						const float T = Film();
-						const float Cut = FMath::Max(1.f - FMath::Abs(T - Film_::BridgeFrom) / 0.4f, 1.f - FMath::Abs(T - Film_::BridgeTo) / 0.4f);
-						return FMath::Clamp(FMath::Max3(1.f - T / 1.4f, Cut, 1.f - (Film_::End - T) / 0.6f), 0.f, 1.f);
-					})
-				]
-			]
-			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(U(28.f), U(12.f))
-			[
-				SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Game.IsValid() && Game->CanSkipOpening()); })
-				[
-					TextButton(LOCTEXT("SkipOpening", "SKIP"), TEXT("Button"), 120.f, 52.f, 16.f, [this]() { Game->SkipOpening(); })
+					Bridge
 				]
 			];
+		// The logo comes slowly closer.
+		Screen->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(SBox).RenderTransformPivot(FVector2D(0.5, 0.5))
+			.Visibility_Lambda([this]() { return ShowIf(FilmTime() >= vb::Opening::LogoFrom, EVisibility::HitTestInvisible); })
+			.RenderTransform_Lambda([this]()
+			{
+				return TOptional<FSlateRenderTransform>(FSlateRenderTransform(1.f + 0.007f * FMath::Max(0.f, FilmTime() - vb::Opening::LogoFrom)));
+			})
+			[
+				Image(TEXT("LogoScene"), 1280.f, 720.f)
+			]
+		];
+		Screen->AddSlot()
+		[
+			SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+			[
+				Fade(Solid(FLinearColor(0.55f, 0.82f, 1.f)), [this]() { return vb::Opening::Flash(FilmTime()); })
+			]
+		];
+		for (const vb::Opening::Words& Card : vb::Opening::Cards)
+		{
+			Screen->AddSlot()[BuildWords(Card)];
+		}
+		Screen->AddSlot()
+		[
+			SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+			[
+				Fade(Solid(FLinearColor::Black), [this]() { return vb::Opening::Black(FilmTime()); })
+			]
+		];
+		Screen->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(U(28.f), U(12.f))
+		[
+			SNew(SBox).Visibility_Lambda([this]() { return ShowIf(Game.IsValid() && Game->CanSkipOpening()); })
+			[
+				TextButton(LOCTEXT("SkipOpening", "SKIP"), TEXT("Button"), 120.f, 52.f, 16.f, [this]() { Game->SkipOpening(); })
+			]
+		];
+		return Screen;
 	}
 
 	// ---- Pause and results ----

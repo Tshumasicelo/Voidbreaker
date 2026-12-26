@@ -25,8 +25,11 @@ public:
 	/** Fades from the current track to another, such as "Hangar". Does nothing if it is already playing. */
 	void PlayMusic(FName Track);
 
+	/** Keeps a repeating sound, such as "Engine", at a loudness. Call every frame. Zero lets it fade away. */
+	void Hum(FName Name, float Volume, float Pitch = 1.f);
+
 	/** Everything that can be heard in a mission: effects, warnings and the right music. */
-	void Follow(const vb::Mission& Mission);
+	void Follow(const vb::Mission& Mission, bool bPaused);
 
 private:
 	USoundBase* Find(const FString& Name);
@@ -37,6 +40,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> Music;
 
+	UPROPERTY()
+	TMap<FName, TObjectPtr<UAudioComponent>> Hums;
+
+	TMap<FName, float> HumLevels;
 	TMap<FName, double> LastPlayed;
 	FName CurrentTrack;
 	vb::EStage LastStage = vb::EStage::Victory;

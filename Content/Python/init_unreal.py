@@ -1,10 +1,13 @@
 """Builds the game's textures and materials the first time the project opens in the editor.
 
 Unreal runs this file by itself at start-up. It imports the pictures in Content/Art and creates the
-materials in /Game/Generated. Later starts skip anything that already exists.
+materials in /Game/Generated. Later starts skip anything that has not changed, and bring in new versions
+of anything that has. A note of what was imported is kept in Saved/VoidBreakerArt.json.
 
 To rebuild everything, delete the Generated folder in the Content Browser and restart the editor.
 """
+import hashlib
+import json
 import os
 
 import unreal
@@ -15,6 +18,7 @@ ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.proje
 # Folders of interface pictures. Every file in them is imported under the same name.
 PICTURES = ("UI", "People")
 SOUNDS = os.path.join(os.path.dirname(ART), "Audio")
+NOTES = os.path.join(os.path.dirname(os.path.dirname(ART)), "Saved", "VoidBreakerArt.json")
 
 lib = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
@@ -24,14 +28,44 @@ TEXTURES = {
     "Hull_Colour": (True, False), "Hull_Normal": (False, True), "Hull_Lights": (True, False),
     "Alien_Colour": (True, False), "Alien_Normal": (False, True), "Alien_Lights": (True, False),
     **{f"Sky{number}": (True, False) for number in range(1, 7)}, "Earth": (True, False), "Fire": (True, False), "Flare": (True, False), "Energy": (True, False), "Land": (True, False),
+    "PlanetRed": (True, False), "PlanetTeal": (True, False),
 }
 
 
-def import_textures():
+def signature(path):
+    with open(path, "rb") as file:
+        return hashlib.md5(file.read()).hexdigest()
+
+
+def read_notes():
+    try:
+        with open(NOTES, encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_notes():
+    os.makedirs(os.path.dirname(NOTES), exist_ok=True)
+    with open(NOTES, "w", encoding="utf-8") as file:
+        json.dump(notes, file, indent=1, sort_keys=True)
+
+
+notes = read_notes()
+
+
+def is_new(asset, path):
+    """True if the asset is missing or was made from an older version of the file."""
+    return not assets.does_asset_exist(f"{FOLDER}/{asset}") or notes.get(asset) != signature(path)
+
+
+def missing_textures():
+    return [name for name in TEXTURES if is_new(name, os.path.join(ART, name + ".png"))]
+
+
+def import_textures(names):
     tasks = []
-    for name in TEXTURES:
-        if assets.does_asset_exist(f"{FOLDER}/{name}"):
-            continue
+    for name in names:
         task = unreal.AssetImportTask()
         task.set_editor_property("filename", os.path.join(ART, name + ".png"))
         task.set_editor_property("destination_path", FOLDER)
@@ -40,11 +74,13 @@ def import_textures():
         task.set_editor_property("replace_existing", True)
         task.set_editor_property("save", False)
         tasks.append(task)
-    if not tasks:
-        return
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
-    for name, (is_colour, is_normal) in TEXTURES.items():
+    for name in names:
+        is_colour, is_normal = TEXTURES[name]
         texture = unreal.load_asset(f"{FOLDER}/{name}")
+        if not texture:
+            unreal.log_error(f"Void Breaker: could not import the picture {name}")
+            continue
         texture.set_editor_property("srgb", is_colour)
         if is_normal:
             texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
@@ -57,7 +93,7 @@ def missing_pictures():
         path = os.path.join(ART, folder)
         for file in sorted(os.listdir(path)) if os.path.isdir(path) else []:
             name, kind = os.path.splitext(file)
-            if kind in (".png", ".jpg") and not assets.does_asset_exist(f"{FOLDER}/{folder}/{name}"):
+            if kind in (".png", ".jpg") and is_new(f"{folder}/{name}", os.path.join(ART, folder, file)):
                 found.append((folder, name, os.path.join(path, file)))
     return found
 
@@ -76,6 +112,9 @@ def import_pictures(found):
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
     for folder, name, _ in found:
         texture = unreal.load_asset(f"{FOLDER}/{folder}/{name}")
+        if not texture:
+            unreal.log_error(f"Void Breaker: could not import the picture {name}")
+            continue
         texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)
         texture.set_editor_property("never_stream", True)
         # Icons are drawn at many sizes, so they keep smaller copies. Frames and banners do not need them.
@@ -86,7 +125,7 @@ def import_pictures(found):
 
 def missing_sounds():
     names = [os.path.splitext(file)[0] for file in sorted(os.listdir(SOUNDS)) if file.endswith(".wav")]
-    return [name for name in names if not assets.does_asset_exist(f"{FOLDER}/Audio/{name}")]
+    return [name for name in names if is_new(f"Audio/{name}", os.path.join(SOUNDS, name + ".wav"))]
 
 
 def import_sounds(names):
@@ -106,7 +145,7 @@ def import_sounds(names):
         if not sound:
             unreal.log_error(f"Void Breaker: could not import the sound {name}")
             continue
-        sound.set_editor_property("looping", name.startswith("Music_"))
+        sound.set_editor_property("looping", name.startswith(("Music_", "Loop_")))
         assets.save_loaded_asset(sound)
 
 
@@ -267,12 +306,14 @@ def build_shield(name):
 
 
 def build_planet(name):
-    """A planet with a blue edge of air."""
+    """A world with an edge of air. If Sunlight is set, the air only shines where the sun can reach it."""
     g = Graph(name)
     g.output(g.multiply(g.picture("Picture", "Earth"), g.constant(0.45), "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
     g.output(g.constant(0.85), unreal.MaterialProperty.MP_ROUGHNESS)
-    air = g.multiply(g.edge(2.6), g.colour("Air"))
-    g.output(g.multiply(air, g.scalar("AirStrength", 1.4)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    way = g.node(unreal.MaterialExpressionVectorParameter, parameter_name="Sunlight", default_value=unreal.LinearColor(0, 0, 0, 1))
+    air = g.code("""float Lit = dot(Way, Way) > 0.01 ? saturate(dot(normalize(Up), -Way) * 1.4 + 0.12) : 1;
+return Edge * Lit;""", [("Way", way), ("Up", g.node(unreal.MaterialExpressionVertexNormalWS)), ("Edge", g.edge(2.6))])
+    g.output(g.multiply(g.multiply(air, g.colour("Air")), g.scalar("AirStrength", 1.4)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     g.finish()
 
 
@@ -366,23 +407,34 @@ MATERIALS = {
 
 
 def build():
-    missing = [name for name in MATERIALS if not assets.does_asset_exist(f"{FOLDER}/{name}")]
-    pictures = missing_pictures()
-    sounds = missing_sounds()
-    if not missing and not pictures and not sounds and all(assets.does_asset_exist(f"{FOLDER}/{name}") for name in TEXTURES):
+    recipe = os.path.abspath(__file__) if "__file__" in globals() else os.path.join(os.path.dirname(ART), "Python", "init_unreal.py")
+    textures, pictures, sounds = missing_textures(), missing_pictures(), missing_sounds()
+    materials = [name for name in MATERIALS if is_new(name, recipe)]
+    if not materials and not pictures and not sounds and not textures:
         return
     unreal.log("Void Breaker: building textures, materials and sounds. This takes a while the first time.")
-    import_textures()
+    if textures:
+        import_textures(textures)
     if pictures:
         import_pictures(pictures)
-    for name in missing:
+    for name in materials:
         try:
+            if assets.does_asset_exist(f"{FOLDER}/{name}"):
+                assets.delete_asset(f"{FOLDER}/{name}")
             MATERIALS[name](name)
         except Exception as error:  # Report it, remove the half-built material and carry on with the others.
             unreal.log_error(f"Void Breaker: {name} failed: {error}")
             assets.delete_asset(f"{FOLDER}/{name}")
     if sounds:
         import_sounds(sounds)
+
+    # Remember what each one was made from. Anything that failed is left out, so the next start tries again.
+    made = [(name, os.path.join(ART, name + ".png")) for name in textures] + [(name, recipe) for name in materials]
+    made += [(f"{folder}/{name}", path) for folder, name, path in pictures] + [(f"Audio/{name}", os.path.join(SOUNDS, name + ".wav")) for name in sounds]
+    for asset, path in made:
+        if assets.does_asset_exist(f"{FOLDER}/{asset}"):
+            notes[asset] = signature(path)
+    write_notes()
     unreal.log("Void Breaker: textures and materials are ready")
 
 

@@ -170,3 +170,66 @@ void BuildRidge(Builder& B)
 	}
 }
 }
+
+namespace vb
+{
+namespace
+{
+float Lump(Vec3 P)
+{
+	const auto Corner = [](int I, int J, int K)
+	{
+		uint32_t H = static_cast<uint32_t>(I + 512) * 374761393u + static_cast<uint32_t>(J + 512) * 668265263u + static_cast<uint32_t>(K + 512) * 2147483647u;
+		H = (H ^ (H >> 13)) * 1274126177u;
+		return static_cast<float>((H ^ (H >> 16)) & 0xFFFFu) / 65535.f;
+	};
+	const int I = static_cast<int>(std::floor(P.X)), J = static_cast<int>(std::floor(P.Y)), K = static_cast<int>(std::floor(P.Z));
+	const auto Soft = [](float V) { return V * V * (3 - 2 * V); };
+	const float U = Soft(P.X - static_cast<float>(I)), V = Soft(P.Y - static_cast<float>(J)), W = Soft(P.Z - static_cast<float>(K));
+	float Out = 0;
+	for (int C = 0; C < 8; ++C)
+	{
+		Out += Corner(I + (C & 1), J + (C >> 1 & 1), K + (C >> 2 & 1)) * (C & 1 ? U : 1 - U) * (C >> 1 & 1 ? V : 1 - V) * (C >> 2 & 1 ? W : 1 - W);
+	}
+	return Out;
+}
+}
+
+// A mountain of rock adrift, detailed enough to fill the screen. It fits in a ball of radius 10.
+void BuildBoulder(Builder& B)
+{
+	constexpr int Slices = 96, Stacks = 56;
+	B.PanelSize = 9.f;
+	B.Use(ESurface::Rock, 0x6E6A70);
+	const auto Place = [](float Around, float Up)
+	{
+		const Vec3 N{ std::sin(Up) * std::cos(Around), std::sin(Up) * std::sin(Around), std::cos(Up) };
+		float Height = 0, Size = 1, Scale = 1.3f;
+		for (int Octave = 0; Octave < 5; ++Octave, Size *= 0.52f, Scale *= 2.05f)
+		{
+			const float L = Lump(N * Scale + Vec3{ 3.1f, 7.7f, 1.3f });
+			Height += (Octave < 1 ? L : 1 - std::fabs(2 * L - 1)) * Size; // Broad lumps, then sharp ridges.
+		}
+		return Vec3{ N.X * 1.0f, N.Y * 0.72f, N.Z * 0.60f } * (4.6f + 2.6f * Height);
+	};
+	const auto Make = [&](int Slice, int Stack)
+	{
+		const float Around = static_cast<float>(Slice % Slices) * Tau / Slices, Up = static_cast<float>(Stack) * Tau * 0.5f / Stacks;
+		const float Near = std::max(0.02f, std::min(Tau * 0.5f - 0.02f, Up));
+		const Vec3 P = Place(Around, Up);
+		Vec3 N = Unit(Cross(Place(Around + 0.03f, Near) - Place(Around - 0.03f, Near), Place(Around, Near + 0.03f) - Place(Around, Near - 0.03f)));
+		N = Dot(N, P) < 0.f ? N * -1.f : N;
+		return Point{ P, N, static_cast<float>(Slice) / Slices * 6.f, static_cast<float>(Stack) / Stacks * 3.f };
+	};
+	for (int Slice = 0; Slice < Slices; ++Slice)
+	{
+		for (int Stack = 0; Stack < Stacks; ++Stack)
+		{
+			const Point P = Make(Slice, Stack), Q = Make(Slice + 1, Stack), R = Make(Slice + 1, Stack + 1), S = Make(Slice, Stack + 1);
+			const Vec3 Out = P.P + Q.P + R.P + S.P;
+			B.Triangle(P, Q, R, Out);
+			B.Triangle(P, R, S, Out);
+		}
+	}
+}
+}

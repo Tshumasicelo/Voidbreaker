@@ -105,8 +105,33 @@ Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Setti
 
 ## Opening
 
-31 seconds, timed in `Core/VBOpening.h`: dark space and six radio pings, each with a red signal. The commanders' ships pass in the dark. Captain Aspect and Mrs. Michelle speak on the bridge (four lines). The Vanguard launches, then the title and "POWERED BY ASPECT STUDIOS". On the first launch it can be skipped after 3 seconds, and after that at once.
+46 seconds, written shot by shot in `Core/VBOpening.cpp` and tested. The style is black space, giant worlds, a tiny ship and thin letters that passing light crosses.
+
+| Time | Shot |
+|---|---|
+| 0 to 8 s | The Vanguard climbs away from home while a red giant sinks into view. "ASPECT STUDIOS PRESENTS" |
+| 8 to 13 s | Varkon's flagship slides past, too big for the frame, with a cold world setting behind it |
+| 13 to 18 s | A mountain of rock turns in the dark. Six red signals wake, each with a radio ping |
+| 18 to 28 s | Captain Aspect and Mrs. Michelle on the bridge, four lines |
+| 28 to 36 s | "VOID BREAKER" in thin letters. Copper light crosses, only their edges are left, then cold light answers |
+| 36 to 40 s | A gate turns to face us |
+| 40 to 46 s | A flash, and the gate is the ring of the logo. "POWERED BY ASPECT STUDIOS" |
+
+On the first launch it can be skipped after 3 seconds, and after that at once.
 
 ## Sound
 
-Each region has its own track, and there are tracks for the opening, the hangar, the commanders and the final boss. Music and effects have separate switches in Settings. Everything is made in code, so there are no licences to pay for. Voices are not included.
+All music and effects are original and made by `tools/make_audio.py`, so nobody else's rights are involved. The owner's references set the direction, and no recording or melody from them is used.
+
+| Part | Direction |
+|---|---|
+| Opening and hangar | A climbing organ, a lonely piano, warm synth, a far voice and deep bass in a very large space |
+| Regions and bosses | A track for each region, one for commanders and one for the last fight, in the same space |
+| Laser | A crack, a whistle that dives from about 7,000 to 2,000 Hz, and a punch near 60 Hz |
+| Engine | A low rumble that grows louder and higher with speed. The hangar and the bridge have a quieter hum |
+
+The opening is written at one beat a second, so its changes fall on the film's cuts. If the film's times change, change `opening()` too.
+
+To use a licensed song instead, save it as a `.wav` over the file in `Content/Audio`, such as `Music_Opening.wav`. The editor brings it in at the next start. Do not use a commercial song without a licence.
+
+Music and effects have separate switches in Settings. Voices are not included.

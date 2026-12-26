@@ -147,6 +147,37 @@ def earth():
     save("Earth.png", image * (1 - cloud) + np.array([0.90, 0.94, 1.0]) * cloud)
 
 
+def world(name, seed, deep, middle, bright, dust, clouds):
+    """A dry or frozen world: bands and basins, long scratches of wind, and old craters."""
+    shape = (1024, 2048)
+    broad, fine, wind = noise(shape, 1.9, seed), noise(shape, 1.05, seed + 1), noise(shape, 1.5, seed + 2)
+    streak = noise((1024, 2048), 1.35, seed + 3)
+    streak = sum(np.roll(streak, k * 5, 1) for k in range(24)) / 24
+    height = 0.55 * broad + 0.20 * fine + 0.25 * streak
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:shape[0], 0:shape[1]]
+    for _ in range(70):
+        cy, cx, r = rng.uniform(140, 880), rng.uniform(0, 2048), rng.pareto(2.2) * 7 + 4
+        r = min(r, 60)
+        stretch = max(0.25, np.sin(cy / 1024 * np.pi))  # Round on the ball, so wide on the flat map near the poles.
+        top, end = int(max(0, cy - 2 * r)), int(min(1023, cy + 2 * r))
+        d = np.hypot((np.abs(x[top:end] - cx + 1024) % 2048 - 1024) * stretch, y[top:end] - cy) / r
+        height[top:end] += 0.12 * np.exp(-((d - 1) / 0.18) ** 2) - 0.10 * (d < 1) * (1 - d ** 2)
+    colour = np.array(deep) + smooth(0.22, 0.58, height)[..., None] * (np.array(middle) - np.array(deep)) + smooth(0.55, 0.92, height)[..., None] * (np.array(bright) - np.array(middle))
+    slope = (np.roll(height, -2, 1) - np.roll(height, 2, 1)) * 2.6 + (np.roll(height, -2, 0) - np.roll(height, 2, 0)) * 1.6
+    colour = colour * (1 + np.clip(slope, -0.35, 0.35))[..., None]
+    veil = (smooth(0.52, 0.80, wind * 0.6 + streak * 0.4) * clouds)[..., None]
+    save(name, colour * (1 - veil) + np.array(dust) * veil)
+
+
+def red():
+    world("PlanetRed.png", 601, (0.30, 0.12, 0.07), (0.66, 0.31, 0.17), (0.86, 0.55, 0.36), (0.88, 0.66, 0.50), 0.45)
+
+
+def teal():
+    world("PlanetTeal.png", 701, (0.10, 0.22, 0.24), (0.34, 0.56, 0.55), (0.70, 0.82, 0.76), (0.80, 0.90, 0.90), 0.60)
+
+
 # One sky for each mission: empty space, main cloud, its bright parts, second cloud, its bright parts, cover, seed.
 SKIES = {
     1: ([0.020, 0.043, 0.102], [0.165, 0.090, 0.275], [0.42, 0.12, 0.30], [0.02, 0.13, 0.20], [0.10, 0.46, 0.48], 0.38, 1),
@@ -247,7 +278,7 @@ def alien():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = {job.__name__: job for job in (hull, alien, earth, fire, flare, energy, land)}
+    jobs = {job.__name__: job for job in (hull, alien, earth, fire, flare, energy, land, red, teal)}
     jobs.update({f"sky{number}": partial(sky, number) for number in SKIES})
     chosen = [jobs[name] for name in sys.argv[1:]] or list(jobs.values())
     with ProcessPoolExecutor() as pool:

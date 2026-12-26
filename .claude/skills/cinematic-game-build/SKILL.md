@@ -51,6 +51,8 @@ Read `references/balance-and-tests.md`. In short: write a bot that plays like a 
 
 ## 6. Sound, opening and finish
 
+Read `references/film-and-sound.md` before making music, effects or an opening film, or when the user shares a clip or a song to follow.
+
 - Give each area its own music and each important event its own sound. Limit how often the same sound can repeat, and vary its pitch slightly. Provide separate switches for music and effects.
 - An opening film should be skippable: after a few seconds the first time, at once after that. Keep its timing in one table that both picture and sound read.
 - Every button must do something. Every special move needs its name and effect explained where the player chooses it.

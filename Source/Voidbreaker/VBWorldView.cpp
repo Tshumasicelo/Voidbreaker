@@ -19,6 +19,7 @@
 namespace
 {
 constexpr int32 MaxBursts = 64;
+const FVector SunWay(0.45, 0.55, -0.9); // The way the key light travels, outside the opening film.
 constexpr float FieldLength = 1000.f; // How long beams and lanes are drawn.
 
 /** Colours of the key light in each region. The hangar comes first. */
@@ -94,7 +95,7 @@ AVBWorldView::AVBWorldView()
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetRelativeRotation(FVector(0.45, 0.55, -0.9).Rotation());
+	Sun->SetRelativeRotation(SunWay.Rotation());
 	Sun->SetLightColor(FLinearColor(1.f, 0.95f, 0.9f));
 	Sun->SetCastShadows(false);
 
@@ -207,7 +208,21 @@ UMaterialInterface* AVBWorldView::GetModelMaterial(const vb::MeshSection& Sectio
 		break;
 	case vb::ESurface::Planet:
 		Material = MakeMaterial(TEXT("M_Planet"), Colour);
-		Material->SetVectorParameterValue(TEXT("Air"), FLinearColor(0.1f, 0.42f, 1.f));
+		// The tint tells the worlds apart. Only home has blue air.
+		if (Colour.B < 0.1f)
+		{
+			Material->SetTextureParameterValue(TEXT("Picture"), LoadGenerated<UTexture>(TEXT("PlanetRed")));
+			Material->SetVectorParameterValue(TEXT("Air"), FLinearColor(0.38f, 0.15f, 0.063f));
+		}
+		else if (Colour.R < 0.1f)
+		{
+			Material->SetTextureParameterValue(TEXT("Picture"), LoadGenerated<UTexture>(TEXT("PlanetTeal")));
+			Material->SetVectorParameterValue(TEXT("Air"), FLinearColor(0.17f, 0.52f, 0.5f));
+		}
+		else
+		{
+			Material->SetVectorParameterValue(TEXT("Air"), FLinearColor(0.1f, 0.42f, 1.f));
+		}
 		break;
 	case vb::ESurface::Glass: Material = MakeMaterial(TEXT("M_Glass"), Colour); break;
 	case vb::ESurface::Glow: Material = MakeMaterial(TEXT("M_Glow"), Colour); break;
@@ -413,9 +428,14 @@ void AVBWorldView::SetDarkness(float Amount)
 	SceneLight = Light;
 	Sun->SetIntensity(LightIntensity * Light);
 	SkyGlow->SetIntensity(3.f * Light);
+	SetStars(Light);
+}
+
+void AVBWorldView::SetStars(float Strength)
+{
 	if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(TakeModel(vb::EModel::Sky)->GetMaterial(0)))
 	{
-		Material->SetScalarParameterValue(TEXT("Strength"), Light);
+		Material->SetScalarParameterValue(TEXT("Strength"), Strength);
 	}
 	--ModelPools[static_cast<int32>(vb::EModel::Sky) * static_cast<int32>(ELook::Count)].Used; // Only looked at, not drawn.
 }
@@ -602,6 +622,16 @@ void AVBWorldView::BeginDraw(bool bInHangar)
 			Light->SetVisibility(bInHangar);
 		}
 		// Lamps and floor lights are much closer than the ones in space, so they need less glow.
+		Camera->PostProcessSettings.BloomIntensity = bInHangar ? 0.35f : 0.9f;
+	}
+	if (bFilmLight)
+	{
+		// The film is over, so put the light back.
+		bFilmLight = false;
+		CurrentRegion = -1;
+		Sun->SetRelativeRotation(SunWay.Rotation());
+		Sun->SetIntensity(LightIntensity);
+		SkyGlow->SetIntensity(bInHangar ? 0.8f : 3.f);
 		Camera->PostProcessSettings.BloomIntensity = bInHangar ? 0.35f : 0.9f;
 	}
 	for (TArray<FVBPool>* Pools : { &ModelPools, &EffectPools })
@@ -1095,55 +1125,49 @@ void AVBWorldView::UpdateCamera(const vb::Mission& Mission, float DeltaSeconds)
 
 void AVBWorldView::SyncOpening(float Time, float DeltaSeconds)
 {
-	using namespace vb;
 	Clock += DeltaSeconds;
 	BeginDraw(false);
 	SetRegion(1);
-	Camera->SetWorldLocationAndRotation(FVector(0.0, 0.0, 120.0), FRotator(-4.f, Time * 0.15f, 0.f));
-	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(24.f)) * GetAspect())));
+
+	// The camera stays still, behind a long lens. Everything it sees is decided in Core/VBOpening.cpp.
+	Camera->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(vb::Opening::FieldOfView * 0.5f)) * GetAspect())));
 	FaceCamera = FRotationMatrix::MakeFromZX(-Camera->GetForwardVector(), Camera->GetUpVector()).Rotator();
 
-	// Keep the light low, so that the fleet is seen only as shapes.
-	const float Dark = Opening::Show(Time, 0.f, Opening::FleetTo, 0.4f);
-	SetDarkness(0.72f * Dark);
+	const vb::Opening::Scene Scene = vb::Opening::Shot(Time);
+	bFilmLight = true;
+	const FVector Way(Scene.Sun.X, Scene.Sun.Y, Scene.Sun.Z);
+	Sun->SetRelativeRotation(Way.Rotation());
+	Sun->SetLightColor(FLinearColor(Scene.SunColour.R, Scene.SunColour.G, Scene.SunColour.B));
+	Sun->SetIntensity(LightIntensity * Scene.SunLevel);
+	SkyGlow->SetIntensity(3.f * Scene.Fill);
+	Camera->PostProcessSettings.BloomIntensity = 0.4f;
+	SetStars(Scene.Stars);
 	DrawBackground();
-	TakeModel(EModel::Planet)->SetWorldTransform(FTransform(FRotator(70.f, -126.f, 0.f), FVector(3400.0, 2150.0, -1200.0), FVector(95.0))); // Clear of the title.
-	DrawSun(FLinearColor(0.27f, 0.43f, 1.f), 0.3f * Opening::Show(Time, 1.f, Opening::End + 1.f, 2.f), FVector(4300.0, 1450.0, -900.0), 4200.f); // Behind the edge of the planet.
 
-	for (int32 i = 0; i < Opening::Signals && Time < Opening::BridgeFrom; ++i)
+	for (const vb::Opening::Placed& Item : Scene.Models)
 	{
-		const float Since = Time - Opening::FirstSignal - static_cast<float>(i) * Opening::SignalGap;
-		if (Since > 0.f)
+		UMeshComponent* Component = TakeModel(Item.Model);
+		Component->SetWorldTransform(FTransform(FRotator(Item.Pitch, Item.Yaw, Item.Roll), FVector(Item.At.X, Item.At.Y, Item.At.Z), FVector(Item.Size)));
+		if (Item.Model == vb::EModel::Planet || Item.Model == vb::EModel::PlanetRed || Item.Model == vb::EModel::PlanetTeal)
 		{
-			// Each signal lands with a flash and then beats slowly.
-			const float Size = 90.f + 420.f * FMath::Exp(-Since * 5.f) + 30.f * FMath::Sin(Since * 4.f);
-			AddFlare(EEffect::SignalFlare, FVector(2600.0, -950.0 + 380.0 * i, 420.0 + 170.0 * FMath::Sin(static_cast<float>(i) * 2.1f)), Size * 2.f);
+			// Air only shines on the side that the sun can reach.
+			if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Component->GetMaterial(0)))
+			{
+				const FVector Unit = Way.GetSafeNormal();
+				Material->SetVectorParameterValue(TEXT("Sunlight"), FLinearColor(static_cast<float>(Unit.X), static_cast<float>(Unit.Y), static_cast<float>(Unit.Z)));
+			}
 		}
 	}
-
-	if (Time > Opening::FleetFrom && Time < Opening::FleetTo)
+	for (const vb::Opening::Lamp& Lamp : Scene.Lamps)
 	{
-		const EModel Fleet[] = { EModel::Kraevon, EModel::Drakthul, EModel::Dreadnought, EModel::Zerath, EModel::Nyxara, EModel::Xerathion };
-		const float Along = (Time - Opening::FleetFrom) * 85.f;
-		for (int32 i = 0; i < 6; ++i)
-		{
-			const double Row = i % 3, Far = 900.0 + 340.0 * (i / 3) + 120.0 * Row;
-			TakeModel(Fleet[i])->SetWorldTransform(FTransform(FRotator(0.f, -90.f, -8.f), FVector(Far, 1000.0 - 620.0 * Row - Along, 210.0 + 230.0 * (i / 3) - 90.0 * Row), FVector(1.0)));
-		}
+		AddFlare(EEffect::SignalFlare, FVector(Lamp.At.X, Lamp.At.Y, Lamp.At.Z), Lamp.Size * 2.f);
 	}
-
-	if (Time > Opening::FlyByFrom && Time < Opening::End)
+	if (Scene.Wave > 0.f && !Scene.Models.empty())
 	{
-		// The ship passes under the camera, banks, and becomes a point of light.
-		const float Since = Time - Opening::FlyByFrom;
-		const FVector Pos(-120.0 + Since * 260.0 + Since * Since * 160.0, 90.0 - Since * 60.0, 60.0 + Since * 26.0);
-		TakeModel(EModel::Vanguard)->SetWorldTransform(FTransform(FRotator(2.f, -6.f, 26.f - Since * 14.f), Pos, FVector(1.3)));
-		// It breaks away with a wave of light.
-		const float Wave = Opening::Show(Since, 0.7f, 1.7f, 0.35f);
-		if (Wave > 0.f)
-		{
-			DrawShockwave(EEffect::Shockwave, Pos + FVector(46.0, -4.0, 0.0), FRotator(2.f, -6.f, 0.f), 62.f, 0.4f * Wave);
-		}
+		const vb::Opening::Placed& Ship = Scene.Models[0];
+		const FRotator Turn(Ship.Pitch, Ship.Yaw, Ship.Roll);
+		DrawShockwave(EEffect::Shockwave, FVector(Ship.At.X, Ship.At.Y, Ship.At.Z) + Turn.Vector() * 44.0, Turn, 60.f, Scene.Wave);
 	}
 	EndDraw();
 }

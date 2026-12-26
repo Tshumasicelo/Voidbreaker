@@ -536,11 +536,58 @@ static void TestScenery()
 static void TestOpening()
 {
 	using namespace vb::Opening;
-	// Each of the four lines gets its time, and the scenes follow one another without a gap.
+	// Each of the four lines gets its time, and the shots follow one another.
 	EXPECT(Data.Scene(0, "Opening").size() == static_cast<size_t>((BridgeTo - BridgeFrom) / LineSeconds));
 	EXPECT(Line(BridgeFrom - 0.1f) == -1 && Line(BridgeFrom + 0.1f) == 0 && Line(BridgeTo - 0.1f) == 3 && Line(BridgeTo + 0.1f) == -1);
-	EXPECT(FirstSignal + SignalGap * Signals < FleetFrom + 1.f && FleetTo <= BridgeFrom && BridgeTo <= FlyByFrom && TitleFrom < StudioFrom && StudioFrom < End);
+	EXPECT(OrbitTo < PassTo && PassTo < FirstSignal && FirstSignal + SignalGap * Signals < SignalsTo && SignalsTo <= BridgeFrom && BridgeTo <= TitleFrom && TitleTo < LogoFrom && LogoFrom < End);
 	EXPECT(Show(5, 0, 10) > 0.99f && Show(0, 0, 10) == 0.f && Show(10, 0, 10) == 0.f && Show(-5, 0, 10) == 0.f);
+	EXPECT(Black(0) == 1.f && Black(End) == 1.f && Black(OrbitTo) == 1.f && Black(TitleTo) == 1.f && Black(5) == 0.f && Black(24) == 0.f && Black(32) == 0.f);
+
+	// The gate faces us at the flash, and is the size of the ring in the logo.
+	const Scene Last = Shot(LogoFrom - 0.001f);
+	EXPECT(Last.Models.size() == 1 && Last.Models[0].Model == vb::EModel::Gate && std::fabs(Last.Models[0].Yaw) < 0.5f && Flash(LogoFrom) > 0.99f && Flash(LogoFrom - 1) == 0.f && Flash(End) < 0.01f);
+	const float Tall = std::tan(FieldOfView * 0.5f * 3.14159f / 180.f);
+	int Lamps = 0;
+	Scene Before = Shot(0);
+	for (int i = 0; i < static_cast<int>(End * 60); ++i)
+	{
+		const float Time = static_cast<float>(i) / 60.f;
+		const Scene Now = Shot(Time);
+		Lamps = std::max(Lamps, static_cast<int>(Now.Lamps.size()));
+		EXPECT(Now.SunLevel > 0 && Now.Fill >= 0 && Now.Stars > 0);
+		const bool SameShot = Before.Models.size() == Now.Models.size() && (Now.Models.empty() || Before.Models[0].Model == Now.Models[0].Model);
+		for (size_t m = 0; m < Now.Models.size(); ++m)
+		{
+			const Placed &P = Now.Models[m];
+			EXPECT(P.At.X > 100 && P.Size > 0);
+			// Nothing jumps between two frames of a shot. Measured in half screen heights.
+			if (SameShot) { EXPECT(std::fabs(P.At.Z / P.At.X - Before.Models[m].At.Z / Before.Models[m].At.X) < 0.05f * Tall && std::fabs(P.At.Y / P.At.X - Before.Models[m].At.Y / Before.Models[m].At.X) < 0.05f * Tall); }
+		}
+		// The small ship is always in the picture, on every screen shape.
+		if (Time < OrbitTo) { EXPECT(std::fabs(Now.Models[0].At.Z / Now.Models[0].At.X) < 0.95f * Tall && std::fabs(Now.Models[0].At.Y / Now.Models[0].At.X) < 0.9f * Tall); }
+		Before = Now;
+	}
+	EXPECT(Lamps == Signals);
+
+	for (const Words& Card : Cards)
+	{
+		// No words run across a cut, and every letter is brightly lit at some moment.
+		for (const float Cut : { OrbitTo, PassTo, SignalsTo, BridgeTo, TitleTo, LogoFrom }) { EXPECT(Card.To <= Cut || Card.From >= Cut); }
+		EXPECT(Card.From > 0 && Card.To < End);
+		for (const float Part : { 0.f, 0.25f, 0.5f, 0.75f, 1.f })
+		{
+			float Brightest = 0, Warmest = 0;
+			for (float Time = Card.From; Time < Card.To; Time += 0.05f)
+			{
+				const vb::Colour L = LetterLight(Card, Time, Part);
+				EXPECT(L.R >= 0 && L.R <= 1 && L.G >= 0 && L.G <= 1 && L.B >= 0 && L.B <= 1);
+				Brightest = std::max(Brightest, L.G);
+				Warmest = std::max(Warmest, L.R - L.B);
+			}
+			EXPECT(Brightest > 0.7f && (!Card.Crossing || Warmest > 0.4f));
+		}
+		EXPECT(LetterLight(Card, Card.From - 0.01f, 0.5f).G == 0.f && LetterLight(Card, Card.To, 0.5f).G < 0.01f);
+	}
 }
 
 // The rules of each kind of foe, one at a time.

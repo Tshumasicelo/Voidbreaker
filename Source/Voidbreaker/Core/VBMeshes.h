@@ -53,7 +53,7 @@ enum class EModel
 	Missile, Beam, Asteroid, Wreck, Pod, Crusher,
 	Gantry, Spire, Gate, Ridge, Habitat, Rays, // Scenery.
 	Shock, // The wave in front of something very fast.
-	Planet, Sky, Hangar,
+	Planet, PlanetRed, PlanetTeal, Boulder, Sky, Hangar,
 	Count
 };
 

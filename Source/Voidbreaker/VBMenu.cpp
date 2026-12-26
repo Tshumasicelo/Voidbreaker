@@ -48,7 +48,7 @@ void SVBMenu::Construct(const FArguments& InArgs)
 		SNew(SSafeZone).Padding(FMargin(U(24.f), U(16.f))).Visibility(EVisibility::SelfHitTestInvisible)
 		[
 			SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
-			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)[Image(TEXT("Logo"), 360.f, 108.f)]
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)[Image(TEXT("Logo"), 310.f, 133.f)]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top)[BuildTopBar()]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(0.f, U(112.f), 0.f, 0.f)
 			[

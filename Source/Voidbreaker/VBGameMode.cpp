@@ -150,10 +150,13 @@ void AVBGameMode::TickOpening(float DeltaSeconds)
 			Sounds->Play(TEXT("Ping"), 0.7f, 0.f);
 		}
 	}
-	if (Passed(Opening::FleetFrom)) { Sounds->Play(TEXT("BossSting"), 0.6f); }
-	if (Passed(Opening::FlyByFrom)) { Sounds->Play(TEXT("Missile")); Sounds->Play(TEXT("Dash")); }
-	if (Passed(Opening::TitleFrom)) { Sounds->Play(TEXT("BigExplosion"), 0.8f); }
-	if (Passed(Opening::StudioFrom)) { Sounds->Play(TEXT("Won"), 0.5f); }
+	if (Passed(0.15f)) { Sounds->Play(TEXT("FlyBy"), 0.7f, 0.f); }
+	if (Passed(Opening::OrbitTo - 0.4f)) { Sounds->Play(TEXT("GiantPass"), 0.9f, 0.f); }
+	if (Passed(Opening::TitleFrom)) { Sounds->Play(TEXT("TitleHit"), 0.9f, 0.f); }
+	if (Passed(Opening::TitleTo)) { Sounds->Play(TEXT("TitleHit"), 0.3f, 0.f); }
+	if (Passed(Opening::LogoFrom - 0.1f)) { Sounds->Play(TEXT("TitleHit"), 1.f, 0.f); Sounds->Play(TEXT("Special"), 0.6f, 0.f); }
+	// On the bridge, the ship can be heard around them.
+	Sounds->Hum(TEXT("Cabin"), OpeningTime > Opening::BridgeFrom && OpeningTime < Opening::BridgeTo ? 0.45f : 0.f);
 
 	if (OpeningTime >= Opening::End)
 	{
@@ -249,6 +252,8 @@ void AVBGameMode::Tick(float DeltaSeconds)
 	if (!bInMission)
 	{
 		Sounds->PlayMusic(TEXT("Hangar"));
+		Sounds->Hum(TEXT("Cabin"), 0.35f);
+		Sounds->Hum(TEXT("Engine"), 0.f);
 		View->SyncHangar(ShownShip, DeltaSeconds);
 		return;
 	}
@@ -264,7 +269,7 @@ void AVBGameMode::Tick(float DeltaSeconds)
 		Profile->Finish(Mission);
 		SaveProfile();
 	}
-	Sounds->Follow(Mission);
+	Sounds->Follow(Mission, bMissionPaused);
 	View->Sync(Mission, bMissionPaused ? 0.f : DeltaSeconds);
 	Mission.ClearEvents();
 }

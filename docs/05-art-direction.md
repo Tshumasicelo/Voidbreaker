@@ -44,7 +44,13 @@ Panels have cut corners at the top left and bottom right, a thin lit border and 
 | Rajdhani | All information, numbers and dialogue |
 | Exo 2 Black Italic | Speaker names and comic banners |
 
-All three use the SIL Open Font License. The licences are in `Content/Art/Fonts`.
+| Jost | The opening film: thin, wide-spaced capitals |
+
+All of them use the SIL Open Font License. The licences are in `Content/Art/Fonts`.
+
+## Logo
+
+The owner's own picture. `tools/make_logo.py` cuts it out for the hangar and the corner of the screen, and prepares the full picture for the end of the opening film. The thin lettering in the film is only for the film.
 
 ## Ships
 

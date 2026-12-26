@@ -21,8 +21,10 @@ finish "${jobs[@]}"
 "$out/core_tests" Content/Data "Balance" > "$out/2.txt" 2>&1 & jobs+=($!)
 "$out/core_tests" Content/Data "Whole campaign" > "$out/3.txt" 2>&1 & jobs+=($!)
 python3 tools/check_design.py > "$out/4.txt" 2>&1 & jobs+=($!)
+python3 tools/check_assets.py > "$out/5.txt" 2>&1 & jobs+=($!)
 if finish "${jobs[@]}"; then result=0; else result=1; fi
 cat "$out/1.txt" "$out/2.txt" "$out/3.txt"
-if [ $result -ne 0 ]; then cat "$out/4.txt"; echo "SOMETHING FAILED"; exit 1; fi
+if [ $result -ne 0 ]; then cat "$out/4.txt" "$out/5.txt"; echo "SOMETHING FAILED"; exit 1; fi
 echo "Design data checks passed"
+tail -n 1 "$out/5.txt"
 echo "ALL PASSED"
