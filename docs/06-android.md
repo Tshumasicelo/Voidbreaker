@@ -1,6 +1,8 @@
-# Putting the game on an Android phone
+# Putting the Unreal version on an Android phone
 
-Do this after the game runs on the PC (`04-first-run.md`), which it did on 26 December 2026. None of the steps below have been tried with this project yet. The version numbers come from Epic's requirements page for Unreal 5.8, linked at the end. If the editor asks for something different, follow the editor.
+For the quick way, without a PC, see `07-phone-app.md`. This page is only for the Unreal project.
+
+Do this after the game runs on the PC (`04-first-run.md`), which it did on 26 December 2026. On the owner's PC, step 1 stopped because Android Studio was not found, so the steps after it have not been tried. The version numbers come from Epic's requirements page for Unreal 5.8, linked at the end. If the editor asks for something different, follow the editor.
 
 ## Before you start
 
@@ -14,13 +16,15 @@ Do this after the game runs on the PC (`04-first-run.md`), which it did on 26 De
 2. In the menu bar, choose **Platforms > SDK Management > Android > Install SDK**. Unreal's installer (Turnkey) fetches Android Studio if it is missing, then the SDK, NDK and Java versions it needs. Accept each licence.
 3. Restart the PC, so that Unreal can find the new tools.
 
-What it should install for Unreal 5.8:
+If Unreal says that Android Studio is not found, install it from developer.android.com, open it once so that it downloads its SDK, and try again.
+
+What Unreal 5.8 asks for. The first list on Epic's page is older than its own set-up script, which uses SDK platform 36, build tools 36.0.0 and NDK 27.2:
 
 | Tool | Version |
 |---|---|
-| Android Studio | Koala 2024.1.2 Patch 1 |
-| Android SDK | 35, with build tools 35.0.1 |
-| NDK | r27c |
+| Android Studio | Koala 2024.1.2 Patch 1 or newer |
+| Android SDK | 36, with build tools 36.0.0 |
+| NDK | 27.2.12479018 |
 | Java (OpenJDK) | 21.0.3 |
 
 ## 2. Prepare the project (once)

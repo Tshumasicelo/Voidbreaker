@@ -32,7 +32,7 @@ export function createWorld(engine) {
 	// ---- Crowds ----
 	const crowds = new Map();
 	const looks = {
-		cloaked: additive.ghost(0x4080ff, 0.5), phased: additive.ghost(0x60e0ff, 1.6), echo: additive.ghost(0xb070ff, 1.5), decoy: additive.ghost(0x7a40d0, 0.65),
+		cloaked: additive.ghost(0x4080ff, 0.5), phased: additive.ghost(0x60e0ff, 0.75), echo: additive.ghost(0xb070ff, 1.5), decoy: additive.ghost(0x7a40d0, 0.65),
 		hollow: new T.MeshStandardMaterial({ color: 0x1a0a10, roughness: 0.4, metalness: 0.7, emissive: 0x5a0410, emissiveIntensity: 0.5, envMap: engine.mirrors.space }),
 	};
 	function crowd(name, make) {
@@ -250,7 +250,6 @@ export function createWorld(engine) {
 		view.position.set(focusX * 0.92 + Math.sin(clock * 71) * strength, 300 + Math.sin(clock * 53) * strength, -(-216 - 330 + (focusY + 216) * 0.55));
 		view.rotation.set(-27 * Math.PI / 180, 0, 0);
 		if (view.fov !== 48 || view.far !== 20000) { view.fov = 48; view.near = 5; view.far = 20000; view.updateProjectionMatrix(); }
-		// Very wide or square screens still show the whole width that matters.
 		face.copy(view.quaternion);
 	}
 

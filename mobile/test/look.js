@@ -33,8 +33,8 @@ server.listen(0, '127.0.0.1', async () => {
 					game.rules.call('bot', null, ['number', 'number'], [seconds, stop]);
 					let most = 0;
 					for (let i = 0; i < 24; i++) { if (!stop || stop > 1) game.rules.call('bot', null, ['number', 'number'], [1 / 60, 0]); const t = performance.now(); game.advance(1 / 60); most = Math.max(most, performance.now() - t); }
-					const { calls, triangles } = game.engine.renderer.info.render;
-					return JSON.stringify({ stage: lastFrame.st, wave: lastFrame.w, enemies: lastFrame.e.length, shots: lastFrame.s.length, boss: lastFrame.b?.n });
+					const info = game.engine.renderer.info; info.autoReset = false; info.reset(); game.advance(1 / 60); const { calls, triangles } = info.render; info.autoReset = true;
+					return JSON.stringify({ calls, triangles, textures: info.memory.textures, geometries: info.memory.geometries, stage: lastFrame.st, wave: lastFrame.w, enemies: lastFrame.e.length, shots: lastFrame.s.length, boss: lastFrame.b?.n });
 				}, [stop ? 900 : +b, stop]));
 			}
 			await page.waitForTimeout(250);

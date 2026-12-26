@@ -20,11 +20,11 @@ export function createHud(root, talkRoot, hooks) {
 	root.innerHTML = `
 <div id=stickzone><div id=stick><i></i></div></div>
 <div class=a style="left:20px;top:2px;width:300px"><img src=Art/UI/Logo.png style="width:186px;display:block" alt=""><div id=where class=or style="margin:-2px 0 6px 20px;font-size:12px;letter-spacing:1px;color:#B9C7D6;white-space:nowrap"></div>
-<div class="f soft row" style="display:inline-flex;gap:18px;height:66px;padding:0 20px"><div><div class=lab style="font-size:12px">SCORE</div><div id=score style="font-size:27px;margin-top:3px;min-width:60px"></div></div><span style="width:1px;height:38px;background:#38CFC188"></span><div style="text-align:center"><div id=times style="font-size:26px"></div><div class=lab style="font-size:10px;margin-top:2px">MULTIPLIER</div></div></div>
+<div class="f soft row" style="display:inline-flex;gap:18px;height:66px;padding:0 20px"><div><div class=lab style="font-size:13px">SCORE</div><div id=score style="font-size:27px;margin-top:3px;min-width:60px"></div></div><span style="width:1px;height:38px;background:#38CFC188"></span><div style="text-align:center"><div id=times style="font-size:26px"></div><div class=lab style="font-size:12px;margin-top:2px">MULTIPLIER</div></div></div>
 <div id=effects style="margin:6px 0 0 8px;font-size:14px;display:flex;flex-direction:column;gap:4px"></div></div>
 <div id=boss class="a f boss" style="left:50%;transform:translateX(-50%);top:12px;width:520px;height:88px;text-align:center;padding-top:13px"><div id=bossname class=or style="font-size:17px;letter-spacing:1px"></div><div id=bossbar class=row style="margin-top:8px;gap:2px;justify-content:center">${'<span style="width:54px;height:15px;transform:skewX(-14deg);background:#2a0a12;border:1px solid #7a2a30;display:block"><i style="display:block;height:100%;transform-origin:0 0;background:linear-gradient(#FFB08A,#F2452F 45%,#C22A2A)"></i></span>'.repeat(8)}</div><div id=bosshull style="font-size:15px;margin-top:6px;color:#FFD9CC"></div></div>
 <div id=pause class="rd tap" style="right:24px;top:18px;width:68px;height:68px;background-image:url(Art/UI/Round.png)">${icon('Pause', 30)}</div>
-<div id=radio class="a f row" style="right:24px;top:98px;width:372px;min-height:92px;gap:12px;padding:13px 16px;align-items:flex-start"><span id=radioface style="flex:none;width:64px;height:64px;background:center/cover;border:2px solid #B9C7D6"></span><div><div id=radioname class=gold style="font-size:15px"></div><div id=radiotext style="font-size:17px;font-weight:600;line-height:1.18;margin-top:5px"></div></div></div>
+<div id=radio class="a f row" style="right:24px;top:98px;width:372px;min-height:92px;gap:12px;padding:13px 16px;align-items:flex-start"><span id=radioface style="flex:none;width:64px;height:64px;background:center/cover;border:2px solid #B9C7D6"></span><div><div id=radioname class=gold style="font-size:15px"></div><div id=radiotext style="font-size:18px;font-weight:600;line-height:1.18;margin-top:5px"></div></div></div>
 <div id=status class="a f soft row" style="left:28px;bottom:16px;height:80px;padding:0 18px;gap:14px"><div><div class=row style="gap:8px">${icon('Shield', 25)}<span class=bar style="width:150px"><i id=shield style="background:linear-gradient(90deg,#1FA9B8,#36E5F2)"></i></span><span id=shieldtext style="width:46px;font-size:17px"></span></div><div class=row style="gap:8px;margin-top:4px">${icon('Armour', 25)}<span class=bar style="width:150px"><i id=hull></i></span><span id=hulltext style="width:46px;font-size:17px"></span></div></div><span style="width:1px;height:46px;background:#38CFC188"></span>${icon('Missile', 38)}<span id=missiles style="font-size:27px;width:30px"></span></div>
 <div id=buttons class=a style="right:0;bottom:0;width:400px;height:360px"></div>`;
 	const $ = id => root.querySelector('#' + id), buttons = $('buttons');
@@ -67,7 +67,7 @@ export function createHud(root, talkRoot, hooks) {
 		const long = Math.hypot(dx, dy);
 		if (long > 1) { dx /= long; dy /= long; }
 		const turned = flipped ? -1 : 1;
-		knob.style.transform = `translate(${dx * 56}px,${-dy * 56}px)`;
+		knob.style.transform = `translate(${dx * turned * 56}px,${-dy * 56}px)`;
 		move.x = long < 0.12 ? 0 : dx * turned; move.y = long < 0.12 ? 0 : dy;
 	}
 	zone.addEventListener('pointermove', event => { if (event.pointerId === finger) steer(event); });
