@@ -68,7 +68,7 @@ async function begin() {
 		await engine.warm(world.scene);
 		progress(1);
 		result = null;
-		hud.release(); sound.restart();
+		hud.release(); hud.restart(); sound.restart();
 		show('hud');
 		uncover();
 		mode = 'mission';

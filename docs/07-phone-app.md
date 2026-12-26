@@ -34,6 +34,7 @@ A push that touches the game starts `.github/workflows/android.yml`. It tests th
 | `bash test/build.sh` | Builds the rules with a computer player, for the two tests below |
 | `node test/look.js <folder> hangar mission:3:boss` | Takes pictures of any screen, mission or boss. Needs Playwright |
 | `node test/touch.js <folder>` | Plays with finger touches on a phone and a tablet shape |
+| `node test/restart.js` | Restarts and leaves a mission at every kind of moment, and checks that the controls or the talk are there |
 | `node test/glare.js 1 2 3 4 5 6` | Plays each mission in Ultra and fails if white light hides the picture |
 
 ## Speed
@@ -48,7 +49,7 @@ Settings has three choices under **Graphics**:
 
 In each one, the app lowers its sharpness when pictures take too long and raises it again when there is room. If Ultra is still too slow at 720 lines, it also gives up the smooth edges. Settings and the pause screen show what is being drawn and how many pictures a second.
 
-The owner's Samsung S23 runs Normal smoothly. A virtual phone has no graphics chip, so speed can only be judged on a real one.
+The owner's Samsung S23 runs Normal smoothly, and the owner likes the look of Ultra on it. Its speed in Ultra has not been noted yet. A virtual phone has no graphics chip, so speed can only be judged on a real one.
 
 ## Before the Play Store
 
