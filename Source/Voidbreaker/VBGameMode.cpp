@@ -8,6 +8,7 @@
 
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -45,6 +46,17 @@ void AVBGameMode::BeginPlay()
 	View = GetWorld()->SpawnActor<AVBWorldView>();
 	Sounds = NewObject<UVBSounds>(this);
 	ApplySoundSettings();
+	ApplyGraphicsSettings();
+}
+
+void AVBGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Leave the editor as it was.
+	if (IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")); Size && FullPicture >= 0.f)
+	{
+		Size->Set(FullPicture, ECVF_SetByGameSetting);
+	}
+	Super::EndPlay(Reason);
 }
 
 void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -119,6 +131,22 @@ void AVBGameMode::ApplySoundSettings()
 	{
 		Sounds->SetEnabled(Profile->Sounds, Profile->Music);
 	}
+}
+
+/** Smooth Mode draws fewer dots and leaves out the least important scenery. Text and buttons stay sharp. */
+void AVBGameMode::ApplyGraphicsSettings()
+{
+	IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	if (!Profile.IsValid() || !View || !Size)
+	{
+		return;
+	}
+	if (FullPicture < 0.f)
+	{
+		FullPicture = Size->GetFloat();
+	}
+	View->SetSmooth(Profile->Smooth);
+	Size->Set(Profile->Smooth ? 62.f : FullPicture, ECVF_SetByGameSetting);
 }
 
 bool AVBGameMode::CanSkipOpening() const

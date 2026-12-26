@@ -84,7 +84,7 @@ Starting budgets for a mid-range phone, to be adjusted after testing on real dev
 | Shockwave (vapour cone) | Barrel rolls, Phase Shift, the speed pickup, ramming interceptors, the opening | `Shock` model and `M_Ray` | Very low |
 | Quaternion rotation | Barrel rolls and the light fans | Bank and roll are joined as quaternions in `DrawShips`, so they cannot lock up | None |
 
-If a phone is too slow, remove the last copy of the canyon first, then the second light fan.
+If a phone is too slow, turn on Smooth Mode in Settings. It draws 62% of the picture size, one light fan and a shorter canyon.
 
 ## Android
 
@@ -99,7 +99,7 @@ None are missing. An artist's models, a composer's music and recorded voices wou
 
 | Phase | Done when |
 |---|---|
-| 4 Core gameplay | **Written, not yet tried in Unreal.** Missions 1 to 6 are playable from briefing to boss defeat |
+| 4 Core gameplay | **Built in Unreal, not yet played through.** Missions 1 to 6 are playable from briefing to boss defeat |
 | 5 Progression | **Written, not yet tried in Unreal.** Purchases and upgrades survive a restart, and no purchase is possible without enough points |
 | 6 Cinematics | **Written, not yet tried in Unreal.** Opening and every dialogue scene play, skip and auto-advance |
 | 7 Mobile | **Next.** See `06-android.md`. Holds the frame rate on a real phone, and the APK installs |

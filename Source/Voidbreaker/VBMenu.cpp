@@ -558,6 +558,7 @@ TSharedRef<SWidget> SVBMenu::Toggle(const FText& Name, const FText& Note, bool v
 						return true;
 					});
 					Game->ApplySoundSettings();
+					Game->ApplyGraphicsSettings();
 				})
 		];
 }
@@ -573,7 +574,9 @@ TSharedRef<SWidget> SVBMenu::BuildSettings()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
 		[Toggle(LOCTEXT("Music", "MUSIC"), LOCTEXT("MusicNote", "A track for each region and boss."), &vb::Profile::Music)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
-		[Toggle(LOCTEXT("Sounds", "SOUND EFFECTS"), LOCTEXT("SoundsNote", "Weapons, explosions and buttons."), &vb::Profile::Sounds)]);
+		[Toggle(LOCTEXT("Sounds", "SOUND EFFECTS"), LOCTEXT("SoundsNote", "Weapons, explosions and buttons."), &vb::Profile::Sounds)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, U(12.f), 0.f, 0.f)
+		[Toggle(LOCTEXT("Smooth", "SMOOTH MODE"), LOCTEXT("SmoothNote", "A softer picture that runs faster."), &vb::Profile::Smooth)]);
 }
 
 #undef LOCTEXT_NAMESPACE

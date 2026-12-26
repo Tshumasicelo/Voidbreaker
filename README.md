@@ -2,7 +2,7 @@
 
 A 3D space shooter for Android by Aspect Studios, built in Unreal Engine 5.8.
 
-**Status:** All six missions, eleven bosses, the hangar, sound and the opening film are written. The rules are tested, and test players finish the whole campaign. The Unreal project has not been compiled since missions 2 to 6 were added. Start with `docs/04-first-run.md`, then `docs/06-android.md` for the phone.
+**Status:** All six missions, eleven bosses, the hangar, sound and the opening film are written. The rules are tested, and test players finish the whole campaign. The project was built and started in Unreal 5.8 on the owner's PC on 26 December 2026. The missions still have to be played through there. Start with `docs/04-first-run.md`, then `docs/06-android.md` for the phone.
 
 | Path | Contents |
 |---|---|

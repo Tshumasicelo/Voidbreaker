@@ -52,6 +52,7 @@ public:
 	/** The opening film. See Core/VBOpening.h for its timing. */
 	void SyncOpening(float Time, float DeltaSeconds);
 	void ResetEffects();
+	void SetSmooth(bool bInSmooth) { bSmooth = bInSmooth; }
 
 	/** False until the editor has built the materials in Content/Generated. */
 	bool HasMaterials() const { return bHasMaterials; }
@@ -157,6 +158,7 @@ private:
 	bool bCameraPlaced = false;
 	bool bHasMaterials = false;
 	bool bHasRays = false;
+	bool bSmooth = false;
 	/** The sky and light colours in use. 0 is the hangar. */
 	int32 CurrentRegion = -1;
 	float DyingSeconds = 0.f;

@@ -57,6 +57,7 @@ public:
 	bool LeftHanded = false;
 	bool Music = true;
 	bool Sounds = true;
+	bool Smooth = false; // A softer picture that is faster to draw.
 	bool SeenOpening = false;
 
 	std::string Save() const;

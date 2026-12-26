@@ -1,11 +1,11 @@
 # Opening the game for the first time
 
-The whole game is written. The version with only mission 1 has run on the owner's PC, but **missions 2 to 6, sound and the opening film have not been compiled in Unreal yet**. Expect that build to need a few fixes.
+The whole game is written. It was built and started on the owner's PC on 26 December 2026, with Unreal 5.8 and Visual Studio 2022. The opening film has been seen running there. The missions still have to be played through.
 
 ## You need
 
 - A Windows PC with Unreal Engine 5.8
-- Visual Studio 2022 with the "Game development with C++" workload
+- Visual Studio 2022 Community with the workloads ".NET desktop development", "Desktop development with C++" and "Game development with C++". Do not use Visual Studio 2026: Epic does not support its newer compiler for Unreal 5.8
 - This repository, on the `claude/sweet-darwin-92ua9y` branch
 
 ## Steps
@@ -57,6 +57,13 @@ If the build fails, Unreal only shows a short message. To see the errors, right-
 | The ship is large in the lower half, with enemies ahead | `Core/VBCamera.h` |
 | Text and buttons are a good size | Sizes in `VBHudWidget.cpp` |
 | On a phone: moving and firing work together | `SVBTouchArea` in `VBHudWidget.cpp` |
+
+## If it runs slowly
+
+1. Wait until Unreal has finished preparing shaders. A counter at the bottom right shows how many are left.
+2. Plug a laptop in, and close other programs.
+3. In the hangar, open Settings and turn on **Smooth Mode**. It draws a softer picture and less scenery.
+4. Click the game, press the key left of 1 (`` ` ``), type `stat unit` and press Enter. **Draw** and **GPU** show what is slow. 33 ms is 30 frames a second, and 16.7 ms is 60.
 
 ## Known limits
 

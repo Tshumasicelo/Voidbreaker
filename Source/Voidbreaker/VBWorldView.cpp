@@ -458,10 +458,10 @@ void AVBWorldView::DrawScenery(int32 Region)
 	switch (Region)
 	{
 	case 2:
-		// Four copies of the canyon, end to end. The last one is lost in the haze.
-		for (int32 i = 0; i < 4; ++i)
+		// Copies of the canyon, end to end. The last one is lost in the haze.
+		for (int32 i = 0; i < (bSmooth ? 3 : 4); ++i)
 		{
-			constexpr float Length = vb::RidgeLength * 4.f;
+			const float Length = vb::RidgeLength * (bSmooth ? 3.f : 4.f);
 			const float Past = FMath::Fmod(static_cast<float>(i) * vb::RidgeLength - Clock * 110.f, Length);
 			TakeModel(vb::EModel::Ridge)->SetWorldTransform(FTransform(FRotator::ZeroRotator, FVector((Past < 0.f ? Past + Length : Past) - 1500.f, 0.0, -620.0)));
 		}
@@ -524,7 +524,7 @@ void AVBWorldView::DrawSun(const FLinearColor& Colour, float Strength, const FVe
 	};
 	const FVector At = Camera->GetComponentLocation() + Toward;
 	// Two fans that turn slowly in opposite directions, so the shafts shimmer.
-	for (int32 i = 0; i < 2; ++i)
+	for (int32 i = 0; i < (bSmooth ? 1 : 2); ++i)
 	{
 		UMeshComponent* Fan = TakeEffect(EEffect::SunRays);
 		const FQuat Spin = FRotator(0.f, Clock * (i ? -1.2f : 1.7f), 0.f).Quaternion();

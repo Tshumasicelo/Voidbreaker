@@ -357,7 +357,13 @@ static void TestSaving()
 
 	vb::Profile Q(Data);
 	EXPECT(Q.Load(Text) && Q.Save() == Text);
-	EXPECT(Q.Music && Q.Sounds && !Q.SeenOpening);
+	EXPECT(Q.Music && Q.Sounds && !Q.Smooth && !Q.SeenOpening);
+	Q.Smooth = true;
+	Q.Sounds = false;
+	vb::Profile Kept(Data);
+	EXPECT(Kept.Load(Q.Save()) && Kept.Smooth && !Kept.Sounds && Kept.Music);
+	Q.Smooth = false;
+	Q.Sounds = true;
 	EXPECT(Q.GetWeapon().Name == "Spread" && Q.GetUpgradeLevel("Armour") == 1 && Q.LeftHanded && Q.GetCleared() == 1);
 
 	// A damaged or edited file is refused, and what was loaded before stays.
