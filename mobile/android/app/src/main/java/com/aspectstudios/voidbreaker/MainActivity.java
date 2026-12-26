@@ -2,10 +2,12 @@ package com.aspectstudios.voidbreaker;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.MutableContextWrapper;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.RenderProcessGoneDetail;
@@ -33,12 +35,34 @@ public class MainActivity extends Activity {
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-		open();
+		// Android builds the screen anew when the theme or the text size changes. The running game moves over, so a mission is not lost.
+		Object kept = getLastNonConfigurationInstance();
+		if (kept instanceof WebView) {
+			web = (WebView) kept;
+			((MutableContextWrapper) web.getContext()).setBaseContext(this);
+			show();
+			Log.i("VoidBreaker", "ready: moved to a new screen");
+		} else {
+			open();
+		}
+	}
+
+	@Override
+	@SuppressWarnings("deprecation") // Its replacement needs a library this small app does without.
+	public Object onRetainNonConfigurationInstance() {
+		((ViewGroup) web.getParent()).removeView(web);
+		return web;
+	}
+
+	@Override
+	protected void onDestroy() {
+		if (!isChangingConfigurations()) web.destroy();
+		super.onDestroy();
 	}
 
 	@SuppressLint("SetJavaScriptEnabled") // Only the game's own files are ever loaded.
 	private void open() {
-		web = new WebView(this);
+		web = new WebView(new MutableContextWrapper(this));
 		web.setBackgroundColor(Color.BLACK);
 		web.setOverScrollMode(View.OVER_SCROLL_NEVER);
 		web.setHapticFeedbackEnabled(false);
@@ -50,6 +74,11 @@ public class MainActivity extends Activity {
 		settings.setAllowFileAccess(false);
 		settings.setAllowContentAccess(false);
 		settings.setTextZoom(100); // Large system text would break the layout.
+		show();
+		web.loadUrl(HOME + "index.html");
+	}
+
+	private void show() {
 		web.setWebViewClient(new Files());
 		web.setWebChromeClient(new WebChromeClient() {
 			@Override
@@ -60,7 +89,6 @@ public class MainActivity extends Activity {
 		});
 		setContentView(web);
 		hideBars();
-		web.loadUrl(HOME + "index.html");
 	}
 
 	private class Files extends WebViewClient {

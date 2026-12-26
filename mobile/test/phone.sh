@@ -40,9 +40,11 @@ adb shell am start -n $id/com.aspectstudios.voidbreaker.MainActivity    # In cas
 sleep 4; snap 2_hangar
 size=$(adb shell wm size | tr -d '\r' | sed 's/.*: //' | tail -1); w=${size%x*}; h=${size#*x}; [ "$w" -lt "$h" ] && { t=$w; w=$h; h=$t; }
 echo "screen $w x $h"
+# Skip the talk. If Android has just built the screen anew, the game is paused and has to go on first.
+skip() { adb shell input tap $((w / 2)) $((h * 319 / 720)); sleep 1; adb shell input tap $((w - h * 88 / 720)) $((h * 45 / 720)); }
 reach mission adb shell input tap $((w - h * 150 / 720)) $((h * 654 / 720))   # Play.
 sleep 3; snap 3_briefing
-reach fight adb shell input tap $((w - h * 88 / 720)) $((h * 45 / 720))       # Skip the talk.
+reach fight skip
 sleep 10; snap 4_fight
 
 # The same again in Ultra. The choice is made in Settings, as a player would.
@@ -56,11 +58,18 @@ sleep 4
 ultra() { adb shell input tap $((w - h * 62 / 720)) $((h * 55 / 720)); sleep 3; adb shell input tap $((h * 411 / 720)) $((h * 527 / 720)); }
 reach ultra ultra
 reach mission adb shell input tap $((w - h * 150 / 720)) $((h * 654 / 720))
-reach fight adb shell input tap $((w - h * 88 / 720)) $((h * 45 / 720))
+reach fight skip
 sleep 15; snap 5_ultra
 
-# Close it and open it again a few times: it has to come up every time.
+# A new text size makes Android build the screen anew. The mission has to go on, paused, and not start from the film.
+adb shell settings put system font_scale 1.15
+reach moved sleep 1
+sleep 8; snap 6_moved
 log > "$out/log_ultra.txt"
+[ "$(grep -c 'ready: film' "$out/log_ultra.txt")" = 1 ] || { echo "The game started again when the screen was built anew"; exit 1; }
+adb shell settings put system font_scale 1.0
+
+# Close it and open it again a few times: it has to come up every time.
 for turn in 1 2 3; do
 	adb shell am force-stop $id; adb logcat -c
 	adb shell am start -W -n $id/com.aspectstudios.voidbreaker.MainActivity > /dev/null
