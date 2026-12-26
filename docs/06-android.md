@@ -1,6 +1,6 @@
 # Putting the game on an Android phone
 
-Do this after the game runs on the PC (`04-first-run.md`). None of these steps have been tried with this project yet. The version numbers come from Epic's requirements page for Unreal 5.8, linked at the end. If the editor asks for something different, follow the editor.
+Do this after the game runs on the PC (`04-first-run.md`), which it did on 26 December 2026. None of the steps below have been tried with this project yet. The version numbers come from Epic's requirements page for Unreal 5.8, linked at the end. If the editor asks for something different, follow the editor.
 
 ## Before you start
 
@@ -29,7 +29,7 @@ What it should install for Unreal 5.8:
 2. If a message says that the project is not configured for Android, choose **Configure Now**.
 3. If **Accept SDK License** can be pressed, press it.
 
-The package name, landscape mode, 64-bit build and single-file APK are already set in `Config/DefaultEngine.ini`.
+The package name, landscape mode, 64-bit build and single-file APK are already set in `Config/DefaultEngine.ini`. The app icon and the start-up picture are in `Build/Android/res`, made by `tools/make_app_art.py`.
 
 ## 3. Prepare the phone (once)
 
@@ -55,10 +55,10 @@ In the menu bar, open **Platforms** and choose the phone from the list of device
 | Nothing is hidden by the camera hole or round corners | `SSafeZone` in `VBHudWidget.cpp` |
 | Music and effects play, and stop when the switches in Settings are off | `VBSounds.cpp` |
 | Close the game and open it again: points and ships are still there | `SaveProfile` in `VBGameMode.cpp` |
-| Type `stat unit` in the console (tap with four fingers): Frame stays under 16.7 ms in a busy fight | See the performance targets in `03-architecture.md` |
+| The numbers at the top right stay near 30 or above in a busy fight. The first is pictures a second | Settings, Smooth Mode. It is already on for a new game on a phone |
 | The phone does not get hot in ten minutes | The same |
 
-The frame rate is the most likely problem. Ships are made of many parts, which costs draw calls. If it is slow, send the `stat unit` numbers, and the parts can be merged.
+The frame rate is the most likely problem. Ships are made of many parts, which costs draw calls. If it is slow, send a photo of the numbers, and the parts can be merged.
 
 ## Google Play, later
 

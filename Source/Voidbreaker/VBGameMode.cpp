@@ -6,6 +6,7 @@
 
 #include "Core/VBOpening.h"
 
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -47,6 +48,13 @@ void AVBGameMode::BeginPlay()
 	Sounds = NewObject<UVBSounds>(this);
 	ApplySoundSettings();
 	ApplyGraphicsSettings();
+#if PLATFORM_ANDROID && !UE_BUILD_SHIPPING
+	// Shows the speed while the game is being tested on a phone. A finished build does not have it.
+	if (GEngine)
+	{
+		GEngine->Exec(GetWorld(), TEXT("stat fps"));
+	}
+#endif
 }
 
 void AVBGameMode::EndPlay(const EEndPlayReason::Type Reason)
@@ -84,6 +92,9 @@ void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 void AVBGameMode::LoadProfile()
 {
 	Profile = MakeUnique<vb::Profile>(Data);
+#if PLATFORM_ANDROID
+	Profile->Smooth = true; // Until the player decides. A save from an earlier game keeps its own choice.
+#endif
 	for (const TCHAR* Extension : { TEXT("sav"), TEXT("bak") })
 	{
 		std::string Text;

@@ -1,6 +1,9 @@
 # Unreal Engine: generated files, rebuilt by the editor
 Binaries/
-Build/
+Build/*
+!Build/Android/
+Build/Android/*
+!Build/Android/res/
 DerivedDataCache/
 Intermediate/
 Saved/
