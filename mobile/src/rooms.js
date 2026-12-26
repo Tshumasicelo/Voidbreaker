@@ -25,6 +25,7 @@ export async function createHangar(engine) {
 		scene,
 		draw(index, seconds) {
 			clock += seconds;
+			engine.sun();
 			ships.forEach((ship, i) => { ship.visible = i === index; });
 			const ship = ships[index];
 			ship.position.y = 2 + Math.sin(clock * 1.1) * 1.6;
@@ -58,6 +59,7 @@ export async function createFilm(engine, rules) {
 		scene, times,
 		draw(time) {
 			const f = rules.film(time);
+			engine.sun();
 			if (view.fov !== times.fov) { view.fov = times.fov; view.near = 10; view.far = 400000; view.updateProjectionMatrix(); }
 			view.position.set(0, 0, 0); view.rotation.set(0, 0, 0);
 			stars.color.setScalar(f.st);

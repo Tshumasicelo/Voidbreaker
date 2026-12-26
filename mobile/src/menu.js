@@ -5,7 +5,8 @@ const OWNED = 0, READY = 1, NEED_MISSION = 2, NEED_SHIP = 3, NEED_POINTS = 4, MA
 const TABS = [['HANGAR', 'Hangar'], ['WEAPONS', 'Weapons'], ['UPGRADES', 'Upgrade'], ['MISSIONS', 'Missions']];
 const STATS = [['FIREPOWER', 'Laser', 'Damage', '#FF8A36'], ['SHIELD', 'Shield', 'Shield', '#36E5F2'], ['ARMOUR', 'Armour', 'Hull', '#B9C7D6'], ['SPEED', 'Speed', 'Speed', '#438CFF'], ['FIRE RATE', 'Energy', 'FireRate', '#38CFC1']];
 const UPGRADE_ICONS = { LaserDamage: 'Laser', FireRate: 'Energy', Speed: 'Speed', Armour: 'Armour', ShieldCapacity: 'Shield' };
-const SWITCHES = [['AutoFire', 'AUTO-FIRE', 'The laser fires without holding the button.'], ['LeftHanded', 'LEFT-HANDED', 'Swaps the stick and the buttons.'], ['Music', 'MUSIC', 'A track for each region and boss.'], ['Sounds', 'SOUND EFFECTS', 'Weapons, explosions and buttons.'], ['Smooth', 'SMOOTH MODE', 'A softer picture that runs faster.']];
+const SWITCHES = [['AutoFire', 'AUTO-FIRE', 'The laser fires without holding the button.'], ['LeftHanded', 'LEFT-HANDED', 'Swaps the stick and the buttons.'], ['Music', 'MUSIC', 'A track for each region and boss.'], ['Sounds', 'SOUND EFFECTS', 'Weapons, explosions and buttons.']];
+const GRAPHICS = { smooth: 'A softer picture, for older or hot phones.', normal: 'Adjusts its sharpness to the phone.', ultra: 'Full sharpness, shadows, sparks and lens light. For strong phones.' };
 const money = value => value.toLocaleString('en');
 
 export function createMenu(root, rules, hooks) {
@@ -38,8 +39,9 @@ ${upgrades.map((u, i) => { const { level, state: code } = state.upgrades[i], cos
 			return `<div class="a" style="left:24px;top:126px;width:820px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${missions.map((m, i) => { const { open, best: record } = state.missions[i]; return `<div class="f ${open ? 'sel tap' : ''}" ${open ? `data-do="play:${m.Number}"` : ''} style="height:194px;padding:18px 18px;${open ? '' : 'opacity:.8'}"><div class=row style="justify-content:space-between"><span class=lab style="font-size:14px">MISSION 0${m.Number}</span>${icon(open ? 'Missions' : 'Lock', 36)}</div><div class=or style="font-size:15px;line-height:1.25;margin:4px 0;height:38px">${m.DisplayName}</div><div style="height:28px;margin:8px 0;background:linear-gradient(100deg,${m.Palette.join(',')});clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)"></div><div class=quiet style="font-size:16px">${open ? record ? 'BEST SCORE ' + money(record) : 'TAP TO START' : `CLEAR MISSION ${m.Number - 1} FIRST`}</div></div>`; }).join('')}</div>`;
 		},
 		SETTINGS() {
-			return `<div class="a f" style="left:24px;top:126px;width:480px;padding:20px 22px"><div class=or style="font-size:20px">SETTINGS</div>${SWITCHES.map(([key, name, note]) => { const on = state.set[key]; return `<div class=row style="margin-top:14px"><div style="flex:1"><div style="font-size:19px">${name}</div><div class=quiet style="font-size:16px;margin-top:3px">${note}</div></div><div class="f small mid tap ${on ? 'tabon' : 'off'}" data-do="Switch:${key}" style="width:112px;height:54px;font-size:18px">${on ? 'ON' : 'OFF'}</div></div>`; }).join('')}</div>
-<div class="a f soft quiet" style="left:520px;top:126px;width:330px;padding:20px 22px;font-size:16px;line-height:1.4">VOID BREAKER<br>Aspect Studios<br><br>Phone test build ${hooks.version}. Made from the same rules, ships and sounds as the Unreal project.<br><br><div class="f small btn tap mid" data-do="film" style="height:54px;font-size:18px;color:#E6EEF6">WATCH THE INTRO</div></div>`;
+			return `<div class="a f" style="left:24px;top:126px;width:480px;padding:20px 22px"><div class=or style="font-size:20px">SETTINGS</div>${SWITCHES.map(([key, name, note]) => { const on = state.set[key]; return `<div class=row style="margin-top:14px"><div style="flex:1"><div style="font-size:19px">${name}</div><div class=quiet style="font-size:16px;margin-top:3px">${note}</div></div><div class="f small mid tap ${on ? 'tabon' : 'off'}" data-do="Switch:${key}" style="width:112px;height:54px;font-size:18px">${on ? 'ON' : 'OFF'}</div></div>`; }).join('')}
+<div style="font-size:19px;margin-top:16px">GRAPHICS</div><div class=quiet style="font-size:16px;margin:3px 0 8px">${GRAPHICS[rules.graphics()]}</div><div class=row style="gap:8px">${Object.keys(GRAPHICS).map(name => `<div class="f small mid tap ${name === rules.graphics() ? 'tabon' : 'off'}" data-do="graphics:${name}" style="flex:1;height:54px;font-size:18px">${name.toUpperCase()}</div>`).join('')}</div></div>
+<div class="a f soft quiet" style="left:520px;top:126px;width:330px;padding:20px 22px;font-size:16px;line-height:1.4">VOID BREAKER<br>Aspect Studios<br><br>Phone test build ${hooks.version}. Made from the same rules, ships and sounds as the Unreal project.<br><br><span class=lab>NOW DRAWING</span><br><span id=report>${hooks.report()}</span><br><br><div class="f small btn tap mid" data-do="film" style="height:54px;font-size:18px;color:#E6EEF6">WATCH THE INTRO</div></div>`;
 		},
 	};
 
@@ -57,6 +59,7 @@ ${pages[tab]()}
 		if (!target) return;
 		const [what, name] = target.dataset.do.split(':');
 		if (what === 'play') { hooks.sound('Tap'); hooks.play(+name); return; }
+		if (what === 'graphics') { rules.graphics(name); hooks.sound('Tap'); hooks.settings(); draw(); return; }
 		if (what === 'film') { hooks.film(); return; }
 		if (what === 'tab') { tab = name; hooks.sound('Tap'); }
 		else if (what === 'show') {
@@ -72,5 +75,6 @@ ${pages[tab]()}
 		}
 		draw();
 	});
+	setInterval(() => { const line = root.hidden ? null : root.querySelector('#report'); if (line) line.textContent = hooks.report(); }, 1000);
 	return { draw, open(name = 'HANGAR') { tab = name; state = rules.profile(); shown = Math.max(0, ships.findIndex(s => s.Name === state.ship)); draw(); }, get ship() { return shown; } };
 }

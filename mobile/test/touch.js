@@ -9,8 +9,8 @@ const check = (name, good, note = '') => { if (!good) bad++; console.log(good ? 
 server.listen(0, '127.0.0.1', async () => {
 	const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 	fs.mkdirSync(out, { recursive: true });
-	for (const [name, width, height] of [['phone', 915, 412], ['tablet', 1024, 768]]) {
-		const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+	for (const [name, width, height] of [['phone', 915, 412], ['tablet', 1024, 768]].filter(([n]) => !process.argv[3] || n === process.argv[3])) {
+		const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2.6, hasTouch: true, isMobile: true });
 		page.on('pageerror', e => check(name + ' page error', false, e.message));
 		await page.addInitScript(() => { globalThis.HOLD = true; });
 		await page.goto(`http://127.0.0.1:${server.address().port}/index.html?hangar`);
@@ -25,7 +25,7 @@ server.listen(0, '127.0.0.1', async () => {
 
 		await page.screenshot({ path: `${out}/${name}_hangar.png` });
 		await tap('[data-do="tab:SETTINGS"]');
-		check(name + ' settings open', await page.locator('text=SMOOTH MODE').isVisible());
+		check(name + ' settings open', await page.locator('text=GRAPHICS').isVisible());
 		await tap('[data-do="tab:HANGAR"]');
 		await tap('[data-do="play:1"]');
 		await mode('mission');
@@ -78,10 +78,21 @@ server.listen(0, '127.0.0.1', async () => {
 		await tap('[data-do="tab:UPGRADES"]');
 		await tap('[data-do="BuyUpgrade:LaserDamage"]');
 		check(name + ' upgrade bought', await page.evaluate(() => game.rules.profile().upgrades[0].level === 1));
-		await tap('[data-do="tab:SETTINGS"]'); await tap('[data-do="Switch:LeftHanded"]');
+		await tap('[data-do="tab:SETTINGS"]'); await tap('[data-do="Switch:LeftHanded"]'); await tap('[data-do="graphics:smooth"]'); await tap('[data-do="graphics:ultra"]');
 		await page.reload();
 		await mode('hangar');
-		check(name + ' everything is still there after a restart', await page.evaluate(([points]) => { const p = game.rules.profile(); return p.points === points - 800 && p.cleared === 1 && p.upgrades[0].level === 1 && p.set.LeftHanded === 1; }, [saved.points]));
+		check(name + ' everything is still there after a restart', await page.evaluate(([points]) => { const p = game.rules.profile(); return p.points === points - 800 && p.cleared === 1 && p.upgrades[0].level === 1 && p.set.LeftHanded === 1 && p.set.Smooth === 0 && game.engine.ultra; }, [saved.points]));
+		// A phone that is too slow: Ultra gets softer step by step, then gives up its smooth edges. A fast one keeps everything.
+		const steps = await page.evaluate(() => {
+			const { engine } = game, seen = [];
+			const note = () => { const line = engine.report.split(',')[1].trim() + (engine.edges ? ' smooth edges' : ''); if (seen[seen.length - 1] !== line) seen.push(line); };
+			for (let i = 0; i < 1200; i++) { engine.pace(8.3); note(); }
+			const fast = seen.length;
+			for (let i = 0; i < 1200; i++) { engine.pace(40); note(); }
+			return { fast, seen };
+		});
+		check(name + ' Ultra steps down on a slow phone only', steps.fast === 1 && steps.seen[0].includes('smooth edges') && steps.seen.length >= 3 && !steps.seen[steps.seen.length - 1].includes('edges'), steps.seen.join(' > '));
+		await page.evaluate(() => { for (const n of ['normal', 'ultra', 'smooth', 'ultra']) { game.rules.graphics(n); game.applySettings(); game.advance(0.02); } });
 		await page.evaluate(() => { game.play(2); }); await mode('mission');
 		await page.evaluate(() => { game.rules.skip(); for (let i = 0; i < 30; i++) game.advance(1 / 60); });
 		await page.waitForTimeout(700);

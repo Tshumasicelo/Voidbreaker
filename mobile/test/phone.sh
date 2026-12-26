@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the app on a connected phone or a virtual one, plays into the first fight, and fails if that does not work.
+# Installs the app on a connected phone or a virtual one, plays into the first fight in Normal and in Ultra, and fails if that does not work.
 set -uo pipefail
 out=mobile/test/phone; mkdir -p "$out"
 id=com.aspectstudios.voidbreaker.test
@@ -33,6 +33,20 @@ reach mission adb shell input tap $((w - h * 150 / 720)) $((h * 654 / 720))   # 
 sleep 3; snap 3_briefing
 reach fight adb shell input tap $((w - h * 88 / 720)) $((h * 45 / 720))       # Skip the talk.
 sleep 10; snap 4_fight
-log > "$out/log.txt"; tail -20 "$out/log.txt"
+
+# The same again in Ultra. The choice is made in Settings, as a player would.
+adb shell am force-stop $id
+log > "$out/log_normal.txt"; adb logcat -c
+adb shell am start -W -n $id/com.aspectstudios.voidbreaker.MainActivity
+reach film true
+reach hangar adb shell input keyevent 4
+adb shell am start -n $id/com.aspectstudios.voidbreaker.MainActivity
+sleep 4
+ultra() { adb shell input tap $((w - h * 62 / 720)) $((h * 55 / 720)); sleep 3; adb shell input tap $((h * 411 / 720)) $((h * 527 / 720)); }
+reach ultra ultra
+reach mission adb shell input tap $((w - h * 150 / 720)) $((h * 654 / 720))
+reach fight adb shell input tap $((w - h * 88 / 720)) $((h * 45 / 720))
+sleep 15; snap 5_ultra
+{ cat "$out/log_normal.txt"; log; } > "$out/log.txt"; tail -30 "$out/log.txt"
 if grep -qE "FATAL|COULD NOT START|Uncaught|stopped by the phone" "$out/log.txt"; then echo "The game had an error"; exit 1; fi
 echo "The game ran on the virtual phone"

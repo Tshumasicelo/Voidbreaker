@@ -30,6 +30,14 @@ export async function createRules() {
 		data, save, tick, call,
 		fresh: !store?.getItem('save'),
 		profile: () => json('profile'),
+		// The phone's own choice of picture. Smooth is part of the saved game that both versions share, Ultra is only for this app.
+		graphics(choice) {
+			const smooth = !!json('profile').set.Smooth;
+			if (!choice) return smooth ? 'smooth' : store?.getItem('ultra') === '1' ? 'ultra' : 'normal';
+			if (smooth !== (choice === 'smooth')) { call('act', 'number', ['string', 'string'], ['Switch', 'Smooth']); save(); }
+			try { store.setItem('ultra', choice === 'ultra' ? '1' : '0'); } catch (error) { console.error('Could not save', error); }
+			return choice;
+		},
 		act(what, name) { const worked = !!call('act', 'number', ['string', 'string'], [what, name]); if (worked) save(); return worked; },
 		start: (number, seed) => !!call('start', 'number', ['number', 'number'], [number, seed]),
 		frame: () => json('frame'), next: () => call('next'), skip: () => call('skip'),

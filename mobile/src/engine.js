@@ -26,9 +26,37 @@ const PLACE = `
 	tint = vec3(1.0);
 #endif
 `;
+// Smooth edges read a little outside a shape, where these values leave 0 to 1 and pow() would give no number at all.
+const SAFE = 'float look=clamp(facing,0.,1.);';
 const FACING = 'facing = abs(dot(normalize(mat3(viewMatrix) * mat3(Where) * normal), normalize(-seen.xyz)));';
 
 const colour = hex => new T.Color(hex);
+
+// The last step in Ultra: brightness and colours as in the normal picture, seen through a camera lens.
+function lensPass() {
+	const pass = new OutputPass(), paint = pass.material, plain = 'gl_FragColor = texture2D( tDiffuse, vUv );';
+	if (!paint.fragmentShader.includes(plain)) throw new Error('The lens does not fit this version of three.js');
+	Object.assign(paint.uniforms, { sun: { value: new T.Vector2() }, flare: { value: new T.Color(0, 0, 0) }, wide: { value: 16 / 9 }, time: { value: 0 } });
+	paint.fragmentShader = paint.fragmentShader.replace('void main() {', `uniform vec2 sun;uniform vec3 flare;uniform float wide,time;
+float disc(vec2 at,float size){float d=length((vUv-at)*vec2(wide,1.));return smoothstep(size,size*.82,d)*(.35+.65*smoothstep(size*.35,size,d));}
+void main() {`).replace(plain, `vec2 out2 = vUv - .5; float far = dot(out2, out2);
+// Colours part a little towards the corners.
+vec2 split = out2 * far * .006;
+gl_FragColor = vec4(texture2D(tDiffuse, vUv - split).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + split).b, 1.);
+if (flare.r + flare.g + flare.b > 0.) {
+	// The flare fades when something stands in front of the sun.
+	float seen = smoothstep(.25, 1.2, dot(texture2D(tDiffuse, sun).rgb, vec3(.333)));
+	vec2 off = (vUv - sun) * vec2(wide, 1.), axis = vec2(.5) - sun;
+	float streak = exp(-abs(off.y) * 170.) * exp(-abs(off.x) * 2.6);
+	float ghosts = disc(sun + axis * 1.35, .035) * .5 + disc(sun + axis * 1.7, .085) * .28 + disc(sun + axis * 2.25, .05) * .4;
+	gl_FragColor.rgb += flare * seen * (streak * .9 + ghosts * .16);
+}
+gl_FragColor.rgb *= 1. - far * .55;`);
+	// A trace of grain hides the bands in dark skies.
+	const end = paint.fragmentShader.lastIndexOf('}');
+	paint.fragmentShader = paint.fragmentShader.slice(0, end) + 'gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + time * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;\n}';
+	return pass;
+}
 
 export async function createEngine(rules, canvasHost, onProgress) {
 	const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
@@ -88,22 +116,22 @@ export async function createEngine(rules, canvasHost, onProgress) {
 		flame: (tint, strength = 1, fall = 1.6) => light({
 			uniforms: { c: { value: tint }, k: { value: strength }, f: { value: fall } },
 			vertexShader: `varying vec2 vUv;varying float facing;varying vec3 tint;void main(){vUv=uv;${PLACE}${FACING}}`,
-			fragmentShader: 'varying vec2 vUv;varying float facing;varying vec3 tint;uniform vec3 c;uniform float k,f;void main(){float a=pow(max(0.,1.-vUv.y),f)*pow(facing,1.8);gl_FragColor=vec4((c*2.2+vec3(pow(facing,6.)*pow(max(0.,1.-vUv.y),3.)*1.6))*a*k*tint,1.);}',
+			fragmentShader: 'varying vec2 vUv;varying float facing;varying vec3 tint;uniform vec3 c;uniform float k,f;void main(){float look=clamp(facing,0.,1.),along=clamp(1.-vUv.y,0.,1.);float a=pow(along,f)*pow(look,1.8);gl_FragColor=vec4((c*2.2+vec3(pow(look,6.)*pow(along,3.)*1.6))*a*k*tint,1.);}',
 		}),
 		ghost: (hex, strength) => light({
 			uniforms: { c: { value: colour(hex) }, k: { value: strength } },
 			vertexShader: `varying float facing;varying vec3 tint;void main(){${PLACE}${FACING}}`,
-			fragmentShader: 'varying float facing;varying vec3 tint;uniform vec3 c;uniform float k;void main(){gl_FragColor=vec4(c*(.12+pow(1.-facing,1.6)*1.5)*k,1.);}',
+			fragmentShader: `varying float facing;varying vec3 tint;uniform vec3 c;uniform float k;void main(){${SAFE}gl_FragColor=vec4(c*(.12+pow(1.-look,1.6)*1.5)*k,1.);}`,
 		}),
 		ray: () => light({
 			side: T.DoubleSide,
 			vertexShader: `varying vec2 vUv;varying vec3 tint;void main(){vUv=uv;${PLACE}}`,
-			fragmentShader: 'varying vec2 vUv;varying vec3 tint;void main(){float e=sin(vUv.x*3.14159);gl_FragColor=vec4(tint*e*e*pow(max(0.,1.-vUv.y),1.6)*smoothstep(0.,.14,vUv.y),1.);}',
+			fragmentShader: 'varying vec2 vUv;varying vec3 tint;void main(){float e=sin(vUv.x*3.14159);gl_FragColor=vec4(tint*e*e*pow(clamp(1.-vUv.y,0.,1.),1.6)*smoothstep(0.,.14,vUv.y),1.);}',
 		}),
 		bubble: () => light({
 			uniforms: { t: { value: X.Energy } },
 			vertexShader: `varying vec2 vUv;varying float facing;varying vec3 tint;void main(){vUv=uv;${PLACE}${FACING}}`,
-			fragmentShader: 'varying vec2 vUv;varying float facing;varying vec3 tint;uniform sampler2D t;void main(){float r=pow(1.-facing,2.5);float e=texture2D(t,vUv*vec2(3.,1.5)).r;gl_FragColor=vec4(tint*(r*1.5+e*(.25+r)*.9),1.);}',
+			fragmentShader: `varying vec2 vUv;varying float facing;varying vec3 tint;uniform sampler2D t;void main(){${SAFE}float r=pow(1.-look,2.5);float e=texture2D(t,vUv*vec2(3.,1.5)).r;gl_FragColor=vec4(tint*(r*1.5+e*(.25+r)*.9),1.);}`,
 		}),
 		// Flat pictures of light. The second attribute picks one frame of a 4 by 4 sheet, or -1 for the whole picture.
 		sprite: map => light({
@@ -147,7 +175,7 @@ float glass=step(.05,f.x)*step(f.x,.95)*step(.09,f.y)*step(f.y,.91);gl_FragColor
 		const made = metal({ map: await picture(red ? 'PlanetRed' : teal ? 'PlanetTeal' : 'Earth'), color: new T.Color(0.42, 0.45, 0.52), roughness: 0.85, metalness: 0, envMapIntensity: 0.03 });
 		made.customProgramCacheKey = () => air;
 		made.onBeforeCompile = shader => {
-			shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float rim=pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.6);outgoingLight+=${air}*rim*1.6*min(1.,dot(reflectedLight.directDiffuse,vec3(4.))+.08);\n#include <opaque_fragment>`);
+			shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float rim=pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vViewPosition)))),2.6);outgoingLight+=${air}*rim*1.6*min(1.,dot(reflectedLight.directDiffuse,vec3(4.))+.08);\n#include <opaque_fragment>`);
 		};
 		return made;
 	}
@@ -199,11 +227,13 @@ float glass=step(.05,f.x)*step(f.x,.95)*step(.09,f.y)*step(f.y,.91);gl_FragColor
 	// ---- Many at once ----
 	const NONE = new T.Color(1, 1, 1);
 	class Crowd {
-		constructor(scene, shape, paint, sheet) { Object.assign(this, { scene, shape, paint, sheet, count: 0 }); this.grow(8); }
+		constructor(scene, shape, paint, sheet, casts) { Object.assign(this, { scene, shape, paint, sheet, casts, count: 0 }); this.grow(8); }
 		grow(room) {
 			const old = this.mesh, mesh = new T.InstancedMesh(this.shape, this.paint, room);
 			mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
 			mesh.frustumCulled = false;
+			mesh.castShadow = !!this.casts;
+			mesh.receiveShadow = !!this.paint.isMeshStandardMaterial;
 			mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
 			if (this.sheet) {
 				mesh.geometry = this.shape.clone();
@@ -243,12 +273,25 @@ float glass=step(.05,f.x)*step(f.x,.95)*step(.09,f.y)*step(f.y,.91);gl_FragColor
 	// ---- Picture size, glow and speed ----
 	const view = new T.PerspectiveCamera(48, 16 / 9, 5, 20000);
 	const composer = new EffectComposer(renderer, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 0 }));
-	const drawPass = new RenderPass(new T.Scene(), view), bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.5, 0.5, 0.82), output = new OutputPass();
-	composer.addPass(drawPass); composer.addPass(bloom); composer.addPass(output);
-	const HEIGHTS = [420, 500, 600, 720, 860, 1000];
-	let level = 3, highest = 5, slow = 0, quick = 0, wide = 16 / 9;
+	const drawPass = new RenderPass(new T.Scene(), view), bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.5, 0.5, 0.82), output = new OutputPass(), lens = lensPass();
+	composer.addPass(drawPass); composer.addPass(bloom); composer.addPass(output); composer.addPass(lens);
+	lens.enabled = false;
+	// One dot that is far too bright would light up half the screen.
+	const bright = bloom.materialHighPassFilter;
+	if (!bright.fragmentShader.includes('65504.0')) throw new Error('The glow does not fit this version of three.js');
+	bright.fragmentShader = bright.fragmentShader.replace('65504.0', '24.0');
+	output.needsSwap = lens.needsSwap = false; // Otherwise the two targets change places after every picture.
+	const HEIGHTS = [420, 500, 600, 720, 860, 1000, 1200, 1440], TOP = { smooth: 2, normal: 5, ultra: 7 };
+	let quality = 'normal', level = 3, highest = 5, slow = 0, quick = 0, wide = 16 / 9, average = 16.7;
+	const native = () => innerHeight * devicePixelRatio;
+	function edges(samples) { // Smooth edges: the chip looks at every dot this many times. The scene is drawn into the second target.
+		const target = composer.renderTarget2;
+		if (target.samples === samples) return;
+		target.samples = samples;
+		target.dispose();
+	}
 	function resize() {
-		const w = innerWidth, h = innerHeight, tall = Math.min(HEIGHTS[level], h * devicePixelRatio), ratio = tall / h;
+		const w = innerWidth, h = innerHeight, tall = Math.min(HEIGHTS[level], native()), ratio = tall / h;
 		wide = w / h;
 		renderer.setPixelRatio(ratio);
 		renderer.setSize(w, h);
@@ -256,6 +299,7 @@ float glass=step(.05,f.x)*step(f.x,.95)*step(.09,f.y)*step(f.y,.91);gl_FragColor
 		composer.setSize(w, h);
 		// Glow is soft anyway, so half the size is enough.
 		bloom.setSize(Math.round(w * ratio / 2), Math.round(h * ratio / 2));
+		lens.material.uniforms.wide.value = wide;
 		view.aspect = wide;
 		view.updateProjectionMatrix();
 	}
@@ -266,14 +310,43 @@ float glass=step(.05,f.x)*step(f.x,.95)*step(.09,f.y)*step(f.y,.91);gl_FragColor
 		renderer, view, additive, mirrors, prepare, group, Crowd, picture, X, ready, S,
 		get wide() { return wide; },
 		get level() { return level; },
-		setSmooth(on) { highest = on ? 2 : 5; if (level > highest || (!on && level < 3)) { level = Math.min(3, highest); resize(); } },
+		get ultra() { return quality === 'ultra'; },
+		get edges() { return composer.renderTarget2.samples > 0; },
+		// What is being drawn right now, for the settings and pause screens.
+		get report() { return `${quality.toUpperCase()}, ${Math.round(Math.min(HEIGHTS[level], native()))} LINES, ${Math.round(1000 / average)} FPS`; },
+		setQuality(name) {
+			if (name === quality) return;
+			quality = name;
+			console.info('ready: ' + name);
+			highest = TOP[name];
+			level = Math.min(3, highest);
+			if (name === 'ultra') while (level < highest && HEIGHTS[level] < native()) level++; // Full sharpness from the start.
+			slow = quick = 0;
+			edges(name === 'ultra' ? 4 : 0);
+			lens.enabled = name === 'ultra';
+			output.enabled = !lens.enabled;
+			bloom.radius = name === 'ultra' ? 0.65 : 0.5;
+			resize();
+		},
+		// Where the sun stands, for the lens flare. No colour means no flare.
+		sun(at, tint) {
+			const u = lens.material.uniforms;
+			u.flare.value.setScalar(0);
+			if (!tint || !lens.enabled) return;
+			P.copy(at).project(view);
+			if (P.z > 1 || Math.abs(P.x) > 1.05 || Math.abs(P.y) > 1.05) return;
+			u.sun.value.set(P.x / 2 + 0.5, P.y / 2 + 0.5);
+			u.flare.value.copy(tint);
+		},
 		// Sharper while there is time to spare, softer when pictures come late.
 		pace(milliseconds) {
 			if (milliseconds > 200) return;
+			average += (milliseconds - average) * 0.03;
 			slow = milliseconds > 21 ? slow + 1 : Math.max(0, slow - 0.5);
 			quick = milliseconds < 18.5 ? quick + 1 : 0;
-			if (slow > 45 && level > 0) { highest = Math.min(highest, --level + 0); slow = quick = 0; resize(); }
-			else if (quick > 420 && level < highest) { level++; quick = slow = 0; resize(); }
+			if (slow > 45 && quality === 'ultra' && level <= 3 && composer.renderTarget2.samples) { edges(0); slow = quick = 0; }
+			else if (slow > 45 && level > 0) { highest = Math.min(highest, --level); slow = quick = 0; resize(); }
+			else if (quick > 420 && level < highest && HEIGHTS[level] < native()) { level++; quick = slow = 0; resize(); }
 		},
 		look(inHangar) { // Brightness of lamps and what metal reflects.
 			for (const made of metals) made.envMap = inHangar ? mirrors.hangar : mirrors.space;
@@ -286,6 +359,7 @@ float glass=step(.05,f.x)*step(f.x,.95)*step(.09,f.y)*step(f.y,.91);gl_FragColor
 			drawPass.camera = view;
 			bloom.strength = glow;
 			bloom.enabled = glow > 0;
+			lens.material.uniforms.time.value = (lens.material.uniforms.time.value + 0.37) % 10;
 			composer.render();
 		},
 		async warm(scene) { await renderer.compileAsync(scene, view); },

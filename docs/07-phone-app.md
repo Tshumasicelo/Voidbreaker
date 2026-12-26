@@ -23,7 +23,7 @@ A change to a rule or a number changes both. A change to how something looks has
 
 ## How a build happens
 
-A push that touches the game starts `.github/workflows/android.yml`. It tests the rules, builds the app, starts it on a virtual phone, goes through the film and the hangar into the first mission, and publishes the APK only if that worked. The pictures from the virtual phone are attached to the release.
+A push that touches the game starts `.github/workflows/android.yml`. It tests the rules, builds the app, starts it on a virtual phone, goes through the film and the hangar into the first fight, once in Normal and once in Ultra, and publishes the APK only if that worked. The pictures from the virtual phone are attached to the release.
 
 ## Work on it
 
@@ -34,10 +34,21 @@ A push that touches the game starts `.github/workflows/android.yml`. It tests th
 | `bash test/build.sh` | Builds the rules with a computer player, for the two tests below |
 | `node test/look.js <folder> hangar mission:3:boss` | Takes pictures of any screen, mission or boss. Needs Playwright |
 | `node test/touch.js <folder>` | Plays with finger touches on a phone and a tablet shape |
+| `node test/glare.js 1 2 3 4 5 6` | Plays each mission in Ultra and fails if white light hides the picture |
 
 ## Speed
 
-The app lowers its sharpness when pictures take too long and raises it again when there is room. **Smooth Mode** in Settings lowers it further. A virtual phone has no graphics chip, so how fast the game runs can only be judged on a real one.
+Settings has three choices under **Graphics**:
+
+| | For | What it does |
+|---|---|---|
+| Smooth | Older or hot phones | A softer picture with less scenery |
+| Normal | Most phones. A new game starts here | Up to 1000 lines |
+| Ultra | Strong phones | The screen's full sharpness, up to 1440 lines, with smooth edges, shadows, sparks and debris, explosions that light up ships, a lens flare and dust rushing past |
+
+In each one, the app lowers its sharpness when pictures take too long and raises it again when there is room. If Ultra is still too slow at 720 lines, it also gives up the smooth edges. Settings and the pause screen show what is being drawn and how many pictures a second.
+
+The owner's Samsung S23 runs Normal smoothly. A virtual phone has no graphics chip, so speed can only be judged on a real one.
 
 ## Before the Play Store
 

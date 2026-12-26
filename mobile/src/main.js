@@ -28,9 +28,9 @@ async function begin() {
 	const sound = createSound(), world = createWorld(engine);
 	let hangar = null, film = null, mode = 'load', mission = null, result = null, filmTime = 0, last = 0, special = '';
 
-	const settings = () => { const { set } = rules.profile(); sound.set(set.Sounds, set.Music); hud.handed(!!set.LeftHanded); engine.setSmooth(!!set.Smooth); world.setSmooth(!!set.Smooth); return set; };
+	const settings = () => { const { set } = rules.profile(); sound.set(set.Sounds, set.Music); hud.handed(!!set.LeftHanded); engine.setQuality(rules.graphics()); world.setSmooth(!!set.Smooth); return set; };
 	const hud = createHud($('hud'), $('talk'), { scale: () => scale, pause: () => pause(true), next: () => { rules.next(); sound.play('Talk', 0.8); }, skip: () => { rules.skip(); sound.play('Tap', 0.8); } });
-	const menu = createMenu($('menu'), rules, { version: VERSION, sound: name => sound.play(name, 0.8, 0.02), play, settings, film: startFilm });
+	const menu = createMenu($('menu'), rules, { version: VERSION, sound: name => sound.play(name, 0.8, 0.02), play, settings, film: startFilm, report: () => engine.report });
 	const show = name => { for (const id of ['film', 'hud', 'talk', 'menu', 'over']) $(id).hidden = id !== name; };
 
 	// ---- Hangar ----
@@ -81,7 +81,7 @@ async function begin() {
 		const over = $('over');
 		over.hidden = !on;
 		if (!on) return;
-		over.innerHTML = `<div class="a tap" style="inset:0;background:#02060fbb"></div><div class="a f" style="left:50%;top:50%;transform:translate(-50%,-50%);width:380px;padding:30px 36px;text-align:center"><div class=or style="font-size:32px;margin-bottom:18px">PAUSED</div>
+		over.innerHTML = `<div class="a tap" style="inset:0;background:#02060fbb"></div><div class="a f" style="left:50%;top:50%;transform:translate(-50%,-50%);width:380px;padding:30px 36px;text-align:center"><div class=or style="font-size:32px">PAUSED</div><div class=quiet style="font-size:15px;margin:8px 0 16px">${engine.report}</div>
 <div class="f main tap mid" data-do=resume style="height:72px;font:20px Orb">RESUME</div><div class="f btn tap mid" data-do=again style="height:66px;margin-top:10px;font:17px Orb">RESTART MISSION</div><div class="f btn tap mid" data-do=leave style="height:66px;margin-top:10px;font:17px Orb">RETURN TO HANGAR</div></div>`;
 	}
 	function finish() {
@@ -206,7 +206,7 @@ ${row('Enemies destroyed', result.kills)}${row('Performance bonus', result.bonus
 		if (mode === 'over') { openHangar(); return true; }
 		return mode === 'wait';
 	}
-	globalThis.game = { back, away, wake: sound.wake, play, rules, engine, hud, advance, openHangar, startFilm, get mode() { return mode; }, set filmTime(value) { filmTime = value; } };
+	globalThis.game = { applySettings: settings, back, away, wake: sound.wake, play, rules, engine, hud, advance, openHangar, startFilm, get mode() { return mode; }, set filmTime(value) { filmTime = value; } };
 
 	settings();
 	await document.fonts.ready;
