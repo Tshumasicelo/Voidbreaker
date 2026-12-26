@@ -187,6 +187,7 @@ ${row('Enemies destroyed', result.kills)}${row('Performance bonus', result.bonus
 			hud.draw(f, mission, special);
 			sound.follow(f, mission.Number, false);
 			if (mode === 'mission' && f.st >= 8) finish();
+			if (f.st === 1 && globalThis.lastFrame?.st !== 1) console.info('ready: fight');
 			globalThis.lastFrame = f;
 		}
 		else if (mode === 'paused') sound.hum('Engine', 0);
