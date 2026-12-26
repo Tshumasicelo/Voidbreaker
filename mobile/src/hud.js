@@ -5,12 +5,13 @@ export const face = who => `url("Art/${FACES[who] || 'UI/Icon_Radar'}.png")`;
 export const icon = (name, size, extra = '') => `<span class=ic style="width:${size}px;height:${size}px;background-image:url(Art/UI/Icon_${name}.png);${extra}"></span>`;
 const seen = new WeakMap();
 function put(element, key, value) { // Writes a text or style only when it is different.
+	// Other screens are switched on and off elsewhere too, so for this one the element itself is asked.
+	if (key === 'hidden') { if (element.hidden !== value) element.hidden = value; return; }
 	let old = seen.get(element);
 	if (!old) seen.set(element, old = {});
 	if (old[key] === value) return;
 	old[key] = value;
 	if (key === 'text') element.textContent = value;
-	else if (key === 'hidden') element.hidden = value;
 	else if (key === 'class') element.className = value;
 	else element.style[key] = value;
 }
@@ -112,6 +113,7 @@ export function createHud(root, talkRoot, hooks) {
 	const segments = [...$('bossbar').querySelectorAll('i')], effects = $('effects');
 	return {
 		input: () => [move.x, move.y, held],
+		restart() { shownStage = -1; shownText = ''; }, // Nobody has said anything yet.
 		release() { held = 0; rest(); for (const name in parts) parts[name].made.style.filter = ''; },
 		handed(left) {
 			flipped = left;

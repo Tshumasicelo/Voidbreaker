@@ -1,5 +1,5 @@
 // Opens the phone app in a pretend phone and takes pictures. node test/look.js <output folder> <scene> [scene ...]
-// Scenes: film:<second>, hangar, tab:<NAME>, mission:<number>:<seconds, talk, mini or boss>. Needs the test build: bash test/build.sh
+// Scenes: film:<second>, hangar, tab:<NAME>, graphics:<smooth, normal or ultra>, mission:<number>:<seconds, talk, mini or boss>. Needs the test build: bash test/build.sh
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const [out, ...scenes] = process.argv.slice(2), root = path.join(__dirname, '..', 'www');
@@ -7,11 +7,11 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const server = http.createServer((q, s) => { let f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (/rules\.(js|wasm)$/.test(f)) f = path.join(__dirname, 'build', path.basename(f)); if (!fs.existsSync(f)) return s.writeHead(404).end(); s.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s); });
 server.listen(0, '127.0.0.1', async () => {
 	const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
-	const page = await browser.newPage({ viewport: { width: 915, height: 412 }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true });
+	const page = await browser.newPage({ viewport: { width: 915, height: 412 }, deviceScaleFactor: +process.env.SHARP || 1.5, hasTouch: true, isMobile: true });
 	let bad = 0, opened = 0;
 	page.on('pageerror', e => { bad++; console.log('PAGE ERROR', e.message.slice(0, 400)); });
 	page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|AudioContext|swiftshader|parallel_shader/i.test(m.text())) { if (bad++ < 6) console.log(m.type(), m.text().slice(0, 700)); } });
-	await page.addInitScript(() => { globalThis.HOLD = true; });
+	await page.addInitScript(() => { globalThis.HOLD = true; let n = 7; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; }); // The same luck every time, so that pictures can be compared.
 	fs.mkdirSync(out, { recursive: true });
 	const needsFilm = scenes.some(s => s.startsWith('film'));
 	await page.goto(`http://127.0.0.1:${server.address().port}/index.html${needsFilm ? '' : '?hangar'}`);
@@ -23,6 +23,7 @@ server.listen(0, '127.0.0.1', async () => {
 			if (kind === 'film') await page.evaluate(t => { game.filmTime = t; game.advance(0.001); }, +a);
 			else if (kind === 'hangar') { if (needsFilm) { await page.evaluate(() => { game.filmTime = 1e9; game.advance(0.01); }); await mode('hangar'); } await page.evaluate(() => { for (let i = 0; i < 3; i++) game.advance(0.05); }); }
 			else if (kind === 'tab') { await page.evaluate(n => { document.querySelector(`[data-do="tab:${n}"]`).click(); game.advance(0.02); }, a); }
+			else if (kind === 'graphics') { await page.evaluate(n => { game.rules.graphics(n); game.applySettings(); }, a); console.log(await page.evaluate(() => game.engine.report)); continue; }
 			else if (kind === 'mission') {
 				if (+a > 1 && !opened) opened = await page.evaluate(() => { const n = game.rules.call('open_all', 'number'); game.rules.save(); return n; });
 				await page.evaluate(n => { game.play(n); }, +a);
