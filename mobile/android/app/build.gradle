@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' }
+
+def build = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+	namespace 'com.aspectstudios.voidbreaker'
+	compileSdk 35
+	defaultConfig {
+		// The test app has its own name, so it can sit beside the finished game later.
+		applicationId 'com.aspectstudios.voidbreaker.test'
+		minSdk 26
+		targetSdk 35
+		versionCode build
+		versionName "0.1.$build"
+	}
+	signingConfigs {
+		// A public key for test builds only, so that each one can replace the last. The finished game needs a private key.
+		test {
+			storeFile file('../test.keystore')
+			storePassword 'android'
+			keyAlias 'voidbreaker-test'
+			keyPassword 'android'
+		}
+	}
+	buildTypes {
+		release {
+			minifyEnabled false
+			signingConfig signingConfigs.test
+		}
+	}
+	compileOptions {
+		sourceCompatibility JavaVersion.VERSION_17
+		targetCompatibility JavaVersion.VERSION_17
+	}
+	// The game made by mobile/build.sh.
+	sourceSets.main.assets.srcDirs = ['../../www-assets']
+	androidResources { noCompress += ['ogg', 'jpg', 'png', 'wasm'] }
+	lint { checkReleaseBuilds false }
+}

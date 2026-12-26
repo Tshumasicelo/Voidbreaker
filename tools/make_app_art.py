@@ -55,6 +55,13 @@ def main():
     for folder, size in (("drawable", 192), ("drawable-ldpi", 36), ("drawable-mdpi", 48), ("drawable-hdpi", 72), ("drawable-xhdpi", 96), ("drawable-xxhdpi", 144), ("drawable-xxxhdpi", 192)):
         (RES / folder).mkdir(parents=True, exist_ok=True)
         picture.resize((size, size), Image.LANCZOS).save(RES / folder / "icon.png", optimize=True)
+    # The phone app in mobile/. Newer phones cut the icon into a circle or a rounded square, so the picture sits inside a wider field.
+    app = ROOT / "mobile" / "android" / "app" / "src" / "main" / "res"
+    wide = Image.new("RGB", (432, 432), picture.resize((1, 1)).getpixel((0, 0)))
+    wide.paste(picture.resize((316, 316), Image.LANCZOS), (58, 58))
+    for folder, image in (("mipmap-xxxhdpi", picture.resize((192, 192), Image.LANCZOS)), ("drawable-xxxhdpi", wide)):
+        (app / folder).mkdir(parents=True, exist_ok=True)
+        image.save(app / folder / ("icon.png" if folder.startswith("mipmap") else "icon_wide.png"), optimize=True)
     scene = Image.open(ROOT / "Content" / "Art" / "UI" / "LogoScene.jpg").convert("RGB")
     scene.resize((1280, 720), Image.LANCZOS).save(RES / "drawable" / "splashscreen_landscape.png", optimize=True)
     tall = Image.new("RGB", (720, 1280))

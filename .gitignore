@@ -32,3 +32,14 @@ Content/Generated/
 
 # Python
 __pycache__/
+
+# The phone app: everything that a build makes
+mobile/node_modules/
+mobile/www/
+mobile/www-assets/
+mobile/VoidBreaker.apk
+mobile/src/names.js
+mobile/test/build/
+mobile/test/phone/
+mobile/android/.gradle/
+mobile/android/**/build/
