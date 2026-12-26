@@ -29,3 +29,6 @@ Thumbs.db
 
 # Built by the editor from Content/Art and Content/Audio
 Content/Generated/
+
+# Python
+__pycache__/
