@@ -14,4 +14,5 @@ A 3D space shooter for Android by Aspect Studios, built in Unreal Engine 5.8.
 | `Source/Voidbreaker/Core/` | Game rules, progress, camera and 3D models, with no Unreal code |
 | `Source/Voidbreaker/` | Unreal layer: input, drawing, screens, saving |
 | `tests/run.sh` | Tests the rules and data. Needs a C++ compiler, not Unreal |
+| `.claude/skills/cinematic-game-build/` | A Claude skill with the techniques and checks used here, for other games |
 | `legacy/` | The original HTML game, kept unchanged |
