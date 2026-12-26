@@ -628,6 +628,10 @@ void AVBWorldView::BeginDraw(bool bInHangar)
 	{
 		// The film is over, so put the light back.
 		bFilmLight = false;
+		if (UMaterialInstanceDynamic* Home = Cast<UMaterialInstanceDynamic>(TakeModel(vb::EModel::Planet)->GetMaterial(0)))
+		{
+			Home->SetVectorParameterValue(TEXT("Sunlight"), FLinearColor(0.f, 0.f, 0.f)); // Air all round again.
+		}
 		CurrentRegion = -1;
 		Sun->SetRelativeRotation(SunWay.Rotation());
 		Sun->SetIntensity(LightIntensity);
