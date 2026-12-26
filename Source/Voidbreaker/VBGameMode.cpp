@@ -1,10 +1,15 @@
 #include "VBGameMode.h"
 
 #include "VBPlayerController.h"
+#include "VBSounds.h"
 #include "VBWorldView.h"
 
+#include "Core/VBOpening.h"
+
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -40,6 +45,26 @@ void AVBGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	View = GetWorld()->SpawnActor<AVBWorldView>();
+	Sounds = NewObject<UVBSounds>(this);
+	ApplySoundSettings();
+	ApplyGraphicsSettings();
+#if PLATFORM_ANDROID && !UE_BUILD_SHIPPING
+	// Shows the speed while the game is being tested on a phone. A finished build does not have it.
+	if (GEngine)
+	{
+		GEngine->Exec(GetWorld(), TEXT("stat fps"));
+	}
+#endif
+}
+
+void AVBGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Leave the editor as it was.
+	if (IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")); Size && FullPicture >= 0.f)
+	{
+		Size->Set(FullPicture, ECVF_SetByGameSetting);
+	}
+	Super::EndPlay(Reason);
 }
 
 void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -59,6 +84,7 @@ void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	}
 	LoadProfile();
 	OpenHangar();
+	OpeningTime = 0.f;
 }
 
 // ---- Saving ----
@@ -66,6 +92,9 @@ void AVBGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 void AVBGameMode::LoadProfile()
 {
 	Profile = MakeUnique<vb::Profile>(Data);
+#if PLATFORM_ANDROID
+	Profile->Smooth = true; // Until the player decides. A save from an earlier game keeps its own choice.
+#endif
 	for (const TCHAR* Extension : { TEXT("sav"), TEXT("bak") })
 	{
 		std::string Text;
@@ -106,6 +135,80 @@ void AVBGameMode::SaveProfile() const
 }
 
 // ---- Moving between screens ----
+
+void AVBGameMode::ApplySoundSettings()
+{
+	if (Sounds && Profile.IsValid())
+	{
+		Sounds->SetEnabled(Profile->Sounds, Profile->Music);
+	}
+}
+
+/** Smooth Mode draws fewer dots and leaves out the least important scenery. Text and buttons stay sharp. */
+void AVBGameMode::ApplyGraphicsSettings()
+{
+	IConsoleVariable* Size = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	if (!Profile.IsValid() || !View || !Size)
+	{
+		return;
+	}
+	if (FullPicture < 0.f)
+	{
+		FullPicture = Size->GetFloat();
+	}
+	View->SetSmooth(Profile->Smooth);
+	Size->Set(Profile->Smooth ? 62.f : FullPicture, ECVF_SetByGameSetting);
+}
+
+bool AVBGameMode::CanSkipOpening() const
+{
+	return IsInOpening() && Profile.IsValid() && (Profile->SeenOpening || OpeningTime > vb::Opening::SkipAllowed);
+}
+
+void AVBGameMode::SkipOpening()
+{
+	if (CanSkipOpening())
+	{
+		OpeningTime = vb::Opening::End;
+	}
+}
+
+void AVBGameMode::TickOpening(float DeltaSeconds)
+{
+	using namespace vb;
+	const float Before = OpeningTime;
+	// A slow first frame, while the art loads, must not eat the start of the film.
+	OpeningTime += FMath::Min(DeltaSeconds, 0.1f);
+	const auto Passed = [&](float Moment) { return Before < Moment && OpeningTime >= Moment && OpeningTime < Opening::End; };
+
+	Sounds->PlayMusic(TEXT("Opening"));
+	for (int32 i = 0; i < Opening::Signals; ++i)
+	{
+		if (Passed(Opening::FirstSignal + static_cast<float>(i) * Opening::SignalGap))
+		{
+			Sounds->Play(TEXT("Ping"), 0.7f, 0.f);
+		}
+	}
+	if (Passed(0.15f)) { Sounds->Play(TEXT("FlyBy"), 0.7f, 0.f); }
+	if (Passed(Opening::OrbitTo - 0.4f)) { Sounds->Play(TEXT("GiantPass"), 0.9f, 0.f); }
+	if (Passed(Opening::TitleFrom)) { Sounds->Play(TEXT("TitleHit"), 0.9f, 0.f); }
+	if (Passed(Opening::TitleTo)) { Sounds->Play(TEXT("TitleHit"), 0.3f, 0.f); }
+	if (Passed(Opening::LogoFrom - 0.1f)) { Sounds->Play(TEXT("TitleHit"), 1.f, 0.f); Sounds->Play(TEXT("Special"), 0.6f, 0.f); }
+	// On the bridge, the ship can be heard around them.
+	Sounds->Hum(TEXT("Cabin"), OpeningTime > Opening::BridgeFrom && OpeningTime < Opening::BridgeTo ? 0.45f : 0.f);
+
+	if (OpeningTime >= Opening::End)
+	{
+		OpeningTime = -1.f;
+		if (!Profile->SeenOpening)
+		{
+			Profile->SeenOpening = true;
+			SaveProfile();
+		}
+		return;
+	}
+	View->SyncOpening(OpeningTime, DeltaSeconds);
+}
 
 bool AVBGameMode::HasMaterials() const
 {
@@ -172,7 +275,7 @@ void AVBGameMode::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	AVBPlayerController* Controller = Cast<AVBPlayerController>(GetWorld()->GetFirstPlayerController());
-	if (!Profile.IsValid() || !View || !Controller)
+	if (!Profile.IsValid() || !View || !Sounds || !Controller)
 	{
 		return;
 	}
@@ -180,8 +283,16 @@ void AVBGameMode::Tick(float DeltaSeconds)
 	{
 		Controller->SetViewTarget(View);
 	}
+	if (IsInOpening())
+	{
+		TickOpening(DeltaSeconds);
+		return;
+	}
 	if (!bInMission)
 	{
+		Sounds->PlayMusic(TEXT("Hangar"));
+		Sounds->Hum(TEXT("Cabin"), 0.35f);
+		Sounds->Hum(TEXT("Engine"), 0.f);
 		View->SyncHangar(ShownShip, DeltaSeconds);
 		return;
 	}
@@ -197,6 +308,7 @@ void AVBGameMode::Tick(float DeltaSeconds)
 		Profile->Finish(Mission);
 		SaveProfile();
 	}
+	Sounds->Follow(Mission, bMissionPaused);
 	View->Sync(Mission, bMissionPaused ? 0.f : DeltaSeconds);
 	Mission.ClearEvents();
 }

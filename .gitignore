@@ -1,6 +1,9 @@
 # Unreal Engine: generated files, rebuilt by the editor
 Binaries/
-Build/
+Build/*
+!Build/Android/
+Build/Android/*
+!Build/Android/res/
 DerivedDataCache/
 Intermediate/
 Saved/
@@ -23,3 +26,20 @@ Thumbs.db
 
 # Generated per machine by the editor's MCP server
 .mcp.json
+
+# Built by the editor from Content/Art and Content/Audio
+Content/Generated/
+
+# Python
+__pycache__/
+
+# The phone app: everything that a build makes
+mobile/node_modules/
+mobile/www/
+mobile/www-assets/
+mobile/VoidBreaker.apk
+mobile/src/names.js
+mobile/test/build/
+mobile/test/phone/
+mobile/android/.gradle/
+mobile/android/**/build/

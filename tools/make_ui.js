@@ -54,6 +54,10 @@ const icons = {
 	Missions: plate(circle(56, 74, 34)) + `<clipPath id="pl"><path d="${circle(56, 74, 31)}"/></clipPath><g clip-path="url(#pl)">${seam('M20 62Q56 78 94 58M20 80Q56 96 94 78', 3)}<path d="M20 74Q40 40 66 40L20 40Z" fill="#36E5F2" opacity=".16"/></g>`
 		+ metal('M16 96C-2 108 60 104 98 74C118 58 116 50 98 56', 4) + solid('M92 8L112 28L92 58L72 28Z') + energy('M92 18L102 28L92 43L82 28Z'),
 
+	// A ship on its side inside two turning arrows.
+	Roll: `<g transform="rotate(-38 64 64) translate(17.9 20.9) scale(.72)">${solid(jet)}<path d="M64 42L67 52L64 60L61 52Z" fill="#12253F"/></g>`
+		+ beam(arc(50, 20, 140), 6) + beam(arc(50, 200, 320), 6) + energy(`M${P(38, 140)}L${P(62, 140)}L${P(51, 166)}ZM${P(38, 320)}L${P(62, 320)}L${P(51, 346)}Z`),
+
 	// A sealed cargo crate.
 	Store: plate('M64 10L110 34L110 90L64 116L18 90L18 34Z') + metal('M18 34L64 58L110 34M64 58L64 116', 4) + seam('M28 48L54 62L54 100L28 86ZM100 48L74 62L74 100L100 86Z')
 		+ energy('M40 23L86 47L86 60L77 65L77 52L31 28Z') + energy('M36 70L46 75L46 83L36 78ZM92 70L82 75L82 83L92 78Z'),
@@ -159,15 +163,6 @@ const round = {
 	Knob: svg(160, 160, `<circle cx="80" cy="80" r="66" fill="url(#f)" stroke="#050B1A" stroke-width="8"/><circle cx="80" cy="80" r="66" fill="none" stroke="url(#metal)" stroke-width="4"/><circle cx="80" cy="80" r="55" fill="none" stroke="#36E5F2" stroke-width="3" filter="url(#glow)"/><path d="M36 62A48 48 0 0 1 124 62A80 56 0 0 0 36 62Z" fill="#fff" opacity=".16"/>`, `<radialGradient id="f"><stop offset="0" stop-color="#2C7E98" stop-opacity=".85"/><stop offset="1" stop-color="#0F2F4B" stop-opacity=".92"/></radialGradient>`),
 };
 
-// The logo: metal letters over a broken ring, cut by a streak of light, as on the reference menu.
-const logo = svg(1100, 330, `
-	<g fill="none" stroke-linecap="butt"><path d="M392 214A170 120 0 0 1 705 110M720 150A170 120 0 0 1 420 255" stroke="#438CFF" stroke-width="7" filter="url(#glow)"/><path d="M365 214A196 142 0 0 1 700 74" stroke="#36E5F2" stroke-width="2.5" opacity=".8"/></g>
-	<path d="M300 306L800 22L560 188Z" fill="#8FF6FF" opacity=".85" filter="url(#glow)"/>
-	<g font-family="Orb" font-size="104" text-anchor="middle" letter-spacing="2"><text x="550" y="202" fill="#050B1A" stroke="#050B1A" stroke-width="18" stroke-linejoin="round">VOID BREAKER</text><text x="550" y="202" fill="url(#lg)" stroke="#D8FDFF" stroke-width="1.5">VOID BREAKER</text></g>
-	<path d="M330 292L806 16L590 172Z" fill="#fff" opacity=".28"/>`,
-	fill('lg', [[0, '#FFFFFF', 1], [0.42, '#BFE9FA', 1], [0.52, '#3FA4D8', 1], [0.75, '#7FE0F6', 1], [1, '#D8FDFF', 1]]));
-
-// The comic banner from the reference bridge scene.
 const star = (x, y, r, t) => `<path transform="translate(${x} ${y}) rotate(${t}) scale(${r})" d="M0-1L.27-.33L.98-.3L.42.13L.6.82L0 .42L-.6.82L-.42.13L-.98-.3L-.27-.33Z" fill="#FFC93C" stroke="#050B1A" stroke-width=".16" stroke-linejoin="round"/>`;
 const banner = (text, a, b) => svg(1200, 250, `
 	<g opacity=".9">${Array.from({ length: 13 }, (_, i) => `<path d="M${20 + (i * 37) % 90} ${60 + i * 11}H${1180 - (i * 53) % 110}" stroke="#36B8F2" stroke-width="${1 + i % 3}"/>`).join('')}</g>
@@ -181,7 +176,7 @@ for (const [name, body] of Object.entries(icons)) jobs.push(['Icon_' + name, svg
 // Stretching frames are drawn at 3/4 size, which makes their corners 45 units on a 1080-high screen.
 for (const [name, body] of Object.entries(frames)) jobs.push([name, body, 0.75]);
 for (const [name, body] of Object.entries(round)) jobs.push([name, body, 1]);
-jobs.push(['Logo', logo, 1], ['BannerWon', banner('MISSION ACCOMPLISHED', '#FFD65C', '#FF8A1E'), 1], ['BannerLost', banner('SHIP DESTROYED', '#FF8C7A', '#D2202C'), 1]);
+jobs.push(['BannerWon', banner('MISSION ACCOMPLISHED', '#FFD65C', '#FF8A1E'), 1], ['BannerLost', banner('SHIP DESTROYED', '#FF8C7A', '#D2202C'), 1]);
 
 (async () => {
 	fs.mkdirSync(OUT, { recursive: true });

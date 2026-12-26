@@ -42,6 +42,16 @@ Attack patterns, phases and defeat animations are in `Content/Data/bosses.json`.
 | Eclipse | 130 | 120 | 350 | 120 | Phase Shift | 40,000 | Mission 4 |
 | Aetherion | 170 | 160 | 370 | 169 | Void Storm | 75,000 | Mission 5 |
 
+Specials charge from kills and boss hits:
+
+| Special | Effect |
+|---|---|
+| Barrage | Three wide waves of laser fire |
+| Cloak | 4.5 s in which enemies cannot aim, and shots hit twice as hard |
+| Siege Beam | 2.6 s of a heavy beam that burns through everything ahead |
+| Phase Shift | 3.2 s of extra speed while nothing can touch the ship |
+| Void Storm | Clears enemy fire and strikes everything in view |
+
 ## Points and upgrades
 
 - **Points** are the only currency. **Score** is separate: it uses the combo multiplier (up to x5) and only counts for Mission Records.
@@ -62,7 +72,18 @@ Simulated average player (60% of shots hit, no replays, spends sensibly):
 
 Aetherion takes about one extra replay after the campaign. Buying everything costs 277,000 points. These figures come from a model and need real playtests.
 
-Mission 1 has also been played 200 times by a bot that reacts about as fast as a person (`tests/run.sh`). It wins every time in about 1 minute 45 seconds, with a boss fight of about 50 seconds, and earns about 7,300 points. A bot that never dodges wins about 3 games in 100.
+Two kinds of test player also play the whole game, from an empty save to the final boss (`tests/run.sh`). Both react about as fast as a person, buy ships and upgrades with what they earn, and retry after a defeat. The careful one dodges well. The casual one makes more mistakes. Ten campaigns each, all finished:
+
+| Mission | Careful: tries, length | Casual: tries, length | Boss fight |
+|---|---|---|---|
+| 1 | 1.0, 1:52 | 1.0, 1:51 | 52 to 53 s |
+| 2 | 1.0, 3:03 | 1.2, 3:06 | 75 s |
+| 3 | 1.0, 4:24 | 1.7, 4:47 | 106 to 131 s |
+| 4 | 1.0, 3:45 | 2.0, 3:59 | 79 to 84 s |
+| 5 | 1.0, 3:56 | 1.6, 3:27 | 62 to 86 s |
+| 6 | 1.0, 4:48 | 1.9, 3:55 | 72 to 80 s |
+
+A player who never dodges won mission 1 in none of 200 games. Test players are not people, so difficulty still needs real playtests.
 
 ## Failure
 
@@ -74,7 +95,9 @@ Low, behind and above the ship, matching the combat reference. The ship stays la
 
 ## Controls
 
-Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Settings), Missiles, Shield, Special. The target button in image 4 is replaced by light aim assist, which leaves four buttons for one thumb. Left-handed layout and button size are in Settings.
+Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Settings), Missiles, Shield, Special and Roll. The target button in image 4 is replaced by light aim assist.
+
+**Barrel roll:** the ship slips about 230 units to the side the stick points to, and nothing can touch it for 0.45 seconds. With the stick at rest it rolls toward the middle. It can be used again after 3.5 seconds. Left-handed layout and button size are in Settings.
 
 ## Dialogue
 
@@ -82,4 +105,33 @@ Landscape. Joystick on the left. On the right: Fire (hold, or auto-fire in Setti
 
 ## Opening
 
-About 25 seconds, skippable after 3: dark space and one radio ping, six red signals appear, ships pass in silhouette, Captain Aspect and Michelle at the bridge (four lines), title, then "POWERED BY ASPECT STUDIOS" as light on the ship's hull. After the first launch it can be skipped at once.
+46 seconds, written shot by shot in `Core/VBOpening.cpp` and tested. The style is black space, giant worlds, a tiny ship and thin letters that passing light crosses.
+
+| Time | Shot |
+|---|---|
+| 0 to 8 s | The Vanguard climbs away from home while a red giant sinks into view. "ASPECT STUDIOS PRESENTS" |
+| 8 to 13 s | Varkon's flagship slides past, too big for the frame, with a cold world setting behind it |
+| 13 to 18 s | A mountain of rock turns in the dark. Six red signals wake, each with a radio ping |
+| 18 to 28 s | Captain Aspect and Mrs. Michelle on the bridge, four lines |
+| 28 to 36 s | "VOID BREAKER" in thin letters. Copper light crosses, only their edges are left, then cold light answers |
+| 36 to 40 s | A gate turns to face us |
+| 40 to 46 s | A flash, and the gate is the ring of the logo. "POWERED BY ASPECT STUDIOS" |
+
+On the first launch it can be skipped after 3 seconds, and after that at once.
+
+## Sound
+
+All music and effects are original and made by `tools/make_audio.py`, so nobody else's rights are involved. The owner's references set the direction, and no recording or melody from them is used.
+
+| Part | Direction |
+|---|---|
+| Opening and hangar | A climbing organ, a lonely piano, warm synth, a far voice and deep bass in a very large space |
+| Regions and bosses | A track for each region, one for commanders and one for the last fight, in the same space |
+| Laser | A crack, a whistle that dives from about 7,000 to 2,000 Hz, and a punch near 60 Hz |
+| Engine | A low rumble that grows louder and higher with speed. The hangar and the bridge have a quieter hum |
+
+The opening is written at one beat a second, so its changes fall on the film's cuts. If the film's times change, change `opening()` too.
+
+To use a licensed song instead, save it as a `.wav` over the file in `Content/Audio`, such as `Music_Opening.wav`. The editor brings it in at the next start. Do not use a commercial song without a licence.
+
+Music and effects have separate switches in Settings. Voices are not included.

@@ -28,6 +28,8 @@ constexpr float U(float Size) { return Size * Unit; }
 FText ToText(const std::string& Text);
 
 /** Body is for information, Title for headings, and Comic for names and shouting. */
+/** Thin, open letters for the opening film. */
+FSlateFontInfo Film(float Size, bool bStrong);
 FSlateFontInfo Body(float Size);
 FSlateFontInfo Light(float Size);
 FSlateFontInfo Title(float Size);
@@ -60,6 +62,9 @@ TSharedRef<SWidget> Solid(const FLinearColor& Colour);
 
 /** Content whose opacity can change while it is shown. */
 TSharedRef<SWidget> Fade(TSharedRef<SWidget> Content, FFraction Opacity);
+
+/** Called with the name of a sound when a button is pressed. */
+TFunction<void(FName)>& SoundHook();
 
 /** A frame that can be pressed. */
 TSharedRef<SWidget> Button(FBrushSource Source, float Width, float Height, TSharedRef<SWidget> Content, TFunction<void()> Action);

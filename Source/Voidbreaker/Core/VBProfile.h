@@ -55,6 +55,10 @@ public:
 	// Settings.
 	bool AutoFire = false;
 	bool LeftHanded = false;
+	bool Music = true;
+	bool Sounds = true;
+	bool Smooth = false; // A softer picture that is faster to draw.
+	bool SeenOpening = false;
 
 	std::string Save() const;
 	// Returns false and leaves the profile unchanged if the text is damaged or edited.

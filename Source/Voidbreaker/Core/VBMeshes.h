@@ -28,6 +28,9 @@ enum class ESurface : uint8_t
 	Sky,
 	Planet,
 	Rock,
+	Land,  // Ground that fades into haze with distance.
+	Room,  // Windows with a lit room behind each one. One unit of U and V is one room.
+	Ray,   // Soft light: strongest at U = 0.5, fading from V = 0 to V = 1.
 };
 
 // The part of a model that shares one surface and colour. Every three points make a triangle.
@@ -41,7 +44,21 @@ struct MeshSection
 
 using Mesh = std::vector<MeshSection>;
 
-enum class EModel { Vanguard, Phantom, Nova, Eclipse, Aetherion, Scout, Fighter, Bulwark, Dreadnought, Missile, Beam, Asteroid, Planet, Sky, Hangar, Count };
+enum class EModel
+{
+	Vanguard, Phantom, Nova, Eclipse, Aetherion, // In the same order as the ship tiers.
+	Scout, Fighter, Bulwark, Drone, Interceptor, CyberTrooper, Sentinel, Praetorian, // In the same order as enemies.json.
+	Dreadnought, CinderWarden, Drakthul, Nyxara, FoundryColossus, Kraevon, MawHerald, Zerath, Xerathion,
+	ArmourPlate, Turret, Crystal, // Boss parts.
+	Missile, Beam, Asteroid, Wreck, Pod, Crusher,
+	Gantry, Spire, Gate, Ridge, Habitat, Rays, // Scenery.
+	Shock, // The wave in front of something very fast.
+	Planet, PlanetRed, PlanetTeal, Boulder, Sky, Hangar,
+	Count
+};
+
+constexpr float RidgeLength = 1920.f; // The canyon repeats after this distance.
+constexpr float RoomWidth = 48.f, RoomHeight = 32.f; // Behind the windows. Rooms are as deep as they are wide.
 
 Mesh BuildModel(EModel Model);
 }

@@ -530,6 +530,10 @@ void MissileModel(Builder& B)
 Mesh BuildModel(EModel Model)
 {
 	Builder B;
+	if (BuildFleet(B, Model))
+	{
+		return B.Out;
+	}
 	switch (Model)
 	{
 	case EModel::Vanguard: Vanguard(B); break;
@@ -548,10 +552,13 @@ Mesh BuildModel(EModel Model)
 		B.Flame({ 0.5f, 0, 0 }, 0.5f, 1.f, 12);
 		break;
 	case EModel::Asteroid: B.PanelSize = 24.f; B.Use(ESurface::Rock, 0x8A8296); B.Ball({}, 10, 13, 9, 0.11f); break;
-	case EModel::Planet: B.Use(ESurface::Planet, 0xFFFFFF); B.Ball({}, 10, 72, 36); break;
+	// Round enough that no corners show when a world fills the screen. The tint tells the three apart.
+	case EModel::Planet: B.Use(ESurface::Planet, 0xFFFFFF); B.Ball({}, 10, 128, 64); break;
+	case EModel::PlanetRed: B.Use(ESurface::Planet, 0xFF4000); B.Ball({}, 10, 128, 64); break;
+	case EModel::PlanetTeal: B.Use(ESurface::Planet, 0x00FFC0); B.Ball({}, 10, 128, 64); break;
 	case EModel::Hangar: BuildHangar(B); break;
 	case EModel::Sky: B.Use(ESurface::Sky, 0xFFFFFF); B.Ball({}, 10, 48, 24, 0.f, true); break;
-	case EModel::Count: break;
+	default: break;
 	}
 	return B.Out;
 }

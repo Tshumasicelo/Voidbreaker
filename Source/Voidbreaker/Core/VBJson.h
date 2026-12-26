@@ -26,6 +26,7 @@ public:
 
 	float Num(float Default = 0.f) const { return Type == Kind::Number ? static_cast<float>(Number) : Default; }
 	int Int(int Default = 0) const { return Type == Kind::Number ? static_cast<int>(Number) : Default; }
+	bool Flag() const { return Number != 0.0; } // True for true and for any number but 0.
 	const std::string& Str() const { return Text; }
 
 private:

@@ -35,6 +35,11 @@ void AVBPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 
 	AVBGameMode* Game = GetWorld()->GetAuthGameMode<AVBGameMode>();
+	if (Game && Game->IsInOpening() && (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter)))
+	{
+		Game->SkipOpening();
+		return;
+	}
 	vb::Mission* Mission = Game ? Game->GetMission() : nullptr;
 	if (!Mission)
 	{
@@ -80,5 +85,6 @@ vb::Input AVBPlayerController::ReadInput() const
 	In.Missile = In.Missile || IsInputKeyDown(EKeys::E);
 	In.Shield = In.Shield || IsInputKeyDown(EKeys::Q);
 	In.Special = In.Special || IsInputKeyDown(EKeys::F);
+	In.Roll = In.Roll || IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::R);
 	return In;
 }
